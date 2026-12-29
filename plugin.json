@@ -166,6 +166,16 @@
       "manualUrl": "https://docs.signal-cult.works/audio/tape/#tape"
     },
     {
+      "slug": "Tension",
+      "name": "Tension",
+      "description": "Three-spring stereo reverb with independent drip and decay CV",
+      "tags": [
+        "Reverb",
+        "Effect"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/tension/#tension"
+    },
+    {
       "slug": "Dust",
       "name": "Dust",
       "description": "Triggered or free-running stereo microsound voice",

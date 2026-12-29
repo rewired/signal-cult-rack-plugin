@@ -6,7 +6,8 @@ build/src/ampcone/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 ifneq ($(PART),audio)
 SOURCES += src/rift/plugin.cpp
 endif
-SOURCES += src/tape/plugin.cpp
+SOURCES += src/tape/plugin.cpp src/tension/plugin.cpp
+build/src/tension/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 DISTRIBUTABLES += res licenses LICENSE NOTICES.md README.md README.de.md CHANGELOG.md examples/filtercult
 EXTRA_CXXFLAGS += -std=c++17
 include $(SC_KIT_DIR)/mk/signal-cult.mk
@@ -86,6 +87,12 @@ test-ampcone:
 	$(RACK_TEST_ENV) ./build/check-ampcone
 
 
+.PHONY: test-tension
+test-tension:
+	@mkdir -p build
+	$(CXX) -std=c++17 -O3 -fno-finite-math-only tests/tension.cpp -o build/check-tension
+	./build/check-tension
+
 .PHONY: test-tape
 test-tape:
 	@mkdir -p build
@@ -109,4 +116,4 @@ test-rift-rack:
 	$(RACK_TEST_ENV) ./build/check-rift-rack
 
 
-test-native: test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-rift test-rift-rack
+test-native: test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-rift test-rift-rack

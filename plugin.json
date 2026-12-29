@@ -166,6 +166,17 @@
       "manualUrl": "https://docs.signal-cult.works/audio/tape/#tape"
     },
     {
+      "slug": "Revenant",
+      "name": "Revenant",
+      "description": "Stereo granular feedback with eight generations, morphing windows, freeze and external insert",
+      "tags": [
+        "Granular",
+        "Delay",
+        "Effect"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/revenant/#revenant"
+    },
+    {
       "slug": "Dust",
       "name": "Dust",
       "description": "Triggered or free-running stereo microsound voice",

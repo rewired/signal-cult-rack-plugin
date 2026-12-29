@@ -1,6 +1,7 @@
 #include "shared/plugin.hpp"
 
 #include "plate.hpp"
+void registerRevenant(rack::Plugin*);
 void registerTape(rack::Plugin*);
 void registerRift(rack::Plugin*);
 void registerScore(rack::Plugin*);
@@ -22,6 +23,7 @@ void registerAudio(rack::Plugin* plugin) {
 
     registerRift(plugin);
     registerTape(plugin);
+    registerRevenant(plugin);
 }
 
 #ifndef SC_COMBINED

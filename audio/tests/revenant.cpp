@@ -2,7 +2,110 @@
 #include <cassert>
 #include <cstdio>
 using namespace revenant;
+static void clockTests() {
+    for (int sr : {44100, 48000, 96000, 192000}) {
+        for (int ticks : {3, 4, 6, 9, 12, 16, 24, 48, 96}) {
+            GrainClock c;
+            double phase = 1, step = 0;
+            int starts = 0;
+            // Ten minutes at 120 BPM. Advance directly between successive
+            // quarter notes, checking the predicted number of starts.
+            for (int i = 0; i <= 1200; ++i) {
+                c.frame = uint64_t(i) * (sr / 2);
+                assert(c.tick(true, true, float(sr)));
+                if (!i) continue;
+                assert(c.period == unsigned(sr / 2));
+                step = c.sync(phase, ticks, 1, float(sr), true);
+                phase += step * (sr / 2);
+                int whole = int(phase + 1e-10);
+                starts += whole;
+                phase -= whole;
+            }
+            assert(starts == 1200 * 24 / ticks);
+            c.tick(false, false, float(sr));
+            assert(!c.period && !c.seen);
+        }
+        GrainClock c;
+        double phase = 0, step = 0;
+        int starts = 0;
+        for (int i = 0; i < sr * 4; ++i) {
+            bool edge = c.tick(true, i % (sr / 2) == ((i / (sr / 2)) & 1), sr);
+            if (edge && c.period)
+                step = c.sync(phase, 24, 1, sr, true);
+            phase += step;
+            if (phase >= 1 - 1e-10) {
+                ++starts;
+                phase -= 1;
+            }
+        }
+        assert(starts == 7);
+    }
+}
+
+static void readerTests() {
+    Engine m;
+    Event e;
+    e.manual = true;
+    for (int quality : {Linear, Cubic, Sinc}) {
+        m.quality = quality;
+        for (float position : {0.f, 100.f}) {
+            m.prepare(48000);
+            m.control[Size] = 100;
+            m.control[Position] = position;
+            m.control[Route] = 0;
+            e.input = {1, 1};
+            for (int i = 0; i < 4800; ++i)
+                m.tick(e);
+            e.input = {};
+            float peak = 0;
+            for (int i = 0; i < 4800; ++i) {
+                e.strike = i == 0;
+                m.tick(e);
+                peak = std::max(peak, m.ring[1][m.wrap(m.head - 1)].peak());
+            }
+            assert(position ? peak == 0 : peak > .1f);
+            assert(m.queued == 7);
+            m.tick(e);
+            assert(m.active == 1 && m.voices[0].layer == 1);
+            e.reset = true;
+            m.tick(e);
+            assert(!m.queued && !m.active);
+            e.reset = false;
+        }
+    }
+    m.prepare(48000);
+    e.freeze = e.strike = true;
+    m.control[Size] = 2000;
+    for (int sign : {-1, 1}) {
+        e.octave = sign * 4.f;
+        m.control[Reverse] = sign < 0 ? 100.f : 0.f;
+        e.reset = true;
+        m.tick(e);
+        assert(m.voices[0].total == 96000);
+        assert(m.voices[0].pos >= 0 && m.voices[0].pos < m.len);
+    }
+    // A +12 st reader would fold 18 kHz into 12 kHz without filtering.
+    Grain g;
+    g.band = 8;
+    for (int i = 0; i < m.len; ++i)
+        m.ring[0][i] = {float(std::sin(i * 6.283185307179586 * .375)), 0};
+    m.held = false;
+    double energy[3]{};
+    for (int q : {Linear, Cubic, Sinc}) {
+        g.quality = q;
+        for (int i = 32; i < 4096; i += 2) {
+            g.pos = i;
+            float y = m.sample(g).l;
+            energy[q] += y * y;
+        }
+    }
+    assert(energy[Linear] > 900 && energy[Sinc] < energy[Linear] * .0001);
+}
+
 int main() {
+    clockTests();
+    readerTests();
+
     for (auto s : specs)
         assert(std::abs(s.value(s.norm(s.initial)) - s.initial) < .001f);
     for (float skew : {-100.f, 0.f, 100.f})
@@ -14,7 +117,7 @@ int main() {
                     assert(a >= 0 && a <= 1.00001f);
                 }
             }
-    for (float sr : {44100.f, 48000.f, 96000.f}) {
+    for (float sr : {44100.f, 48000.f, 96000.f, 192000.f}) {
         Engine m;
         m.prepare(sr);
         Event e;
@@ -94,6 +197,7 @@ int main() {
         e.ret = {2, 0};
         m.tick(e);
         assert(m.ring[1][m.wrap(m.head - 1)].l != 0);
+        int accepted = 0;
         m.control[Size] = 2000;
         m.control[Density] = 500;
         m.control[Feedback] = 110;
@@ -104,9 +208,11 @@ int main() {
             e.freeze = i % 8192 > 4000;
             e.capture = e.freeze && i % 1000 == 0;
             r = m.tick(e);
+            accepted += r.grain;
             assert(m.active <= Engine::capacity && r.main.peak() <= 10 && r.send.peak() <= 10 &&
                    std::isfinite(r.age));
         }
+        assert(accepted >= 499 && accepted <= 501);
         printf("PASS %.0f Hz: freeze, capture, pitch, reverse, generations, insert, overload\n", sr);
     }
 }

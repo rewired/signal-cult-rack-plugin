@@ -160,7 +160,36 @@ static void testHeldShake() {
     assert(energy > 1 && tail < energy * .0001);
 }
 
+static void testLanes() {
+    tension::Wide wide;
+    float reference[3][200]{};
+    for (int i = 0; i < 4096; ++i) {
+        tension::Wide::Frame x{float(i % 7), float(i % 9), float(i % 11), 0};
+        auto y = wide.tick(x);
+        for (int lane = 0; lane < 3; ++lane) {
+            float v = x[lane];
+            for (auto& s : reference[lane]) {
+                float out = s - .62f * v;
+                s = v + .62f * out;
+                v = out;
+            }
+            assert(std::abs(y[lane] - v) < .0001f);
+        }
+    }
+    tension::Tank a(384000), b(384000);
+    assert(a.rate == 384000 && a.c.length == 2459 * 8 && a.c.k == 64);
+    b.directMask = 2;
+    for (int i = 0; i < 64000; ++i) {
+        a.eco = b.eco = (i / 16000) & 1;
+        float x = i == 0 ? 1.f : 0.f;
+        auto y = a.tick(x, 1, .7f, .8f);
+        auto z = b.tick(x, 1, .7f, .8f);
+        assert(y == z && a.direct[1] == b.direct[1] && !b.direct[0] && !b.direct[2]);
+    }
+}
+
 int main() {
+    testLanes();
     testHeldShake();
     testClockAndContact();
     testShake();

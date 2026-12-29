@@ -187,6 +187,76 @@
       "manualUrl": "https://docs.signal-cult.works/audio/revenant/#revenant"
     },
     {
+      "slug": "Morph",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#morph",
+      "name": "Morph",
+      "description": "Stereo pole mixer with 15 response shapes and independent stage taps",
+      "tags": [
+        "Filter",
+        "Polyphonic"
+      ]
+    },
+    {
+      "slug": "Afterglow",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#afterglow",
+      "name": "Afterglow",
+      "description": "Stereo optical dynamics with external light and exposure memory",
+      "tags": [
+        "Compressor",
+        "Envelope follower"
+      ]
+    },
+    {
+      "slug": "Corrosion",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#corrosion",
+      "name": "Corrosion",
+      "description": "Stereo distortion with variable slew and continuous clipper blend",
+      "tags": [
+        "Distortion",
+        "Effect"
+      ]
+    },
+    {
+      "slug": "Feral",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#feral",
+      "name": "Feral",
+      "description": "Dual resonant high-pass and low-pass with six routings and feedback",
+      "tags": [
+        "Filter",
+        "Dual"
+      ]
+    },
+    {
+      "slug": "Articulation",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#articulation",
+      "name": "Articulation",
+      "description": "Monophonic glide, tied gates and velocity-sensitive accent envelopes",
+      "tags": [
+        "Envelope generator",
+        "Slew limiter"
+      ]
+    },
+    {
+      "slug": "Venom",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#venom",
+      "name": "Venom",
+      "description": "Mono bass voice with external audio, slide and interacting accent sweeps",
+      "tags": [
+        "Synth voice",
+        "Oscillator"
+      ]
+    },
+    {
+      "slug": "Extract",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#extract",
+      "name": "Extract",
+      "description": "Monophonic audio analysis with transient, pitch and confidence outputs",
+      "tags": [
+        "Envelope follower",
+        "Utility"
+      ]
+    },
+    {
       "slug": "Dust",
       "name": "Dust",
       "description": "Triggered or free-running stereo microsound voice",

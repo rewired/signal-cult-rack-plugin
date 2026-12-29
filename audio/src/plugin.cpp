@@ -8,6 +8,7 @@ void registerRift(rack::Plugin*);
 void registerScore(rack::Plugin*);
 void registerOverchoir(rack::Plugin*);
 void registerAmpCone(rack::Plugin*);
+void registerAnalog(rack::Plugin*);
 void registerAudio(rack::Plugin* plugin) {
 #ifdef SC_COMBINED
     constexpr const char* plateSlug = "Plate4P";
@@ -26,6 +27,7 @@ void registerAudio(rack::Plugin* plugin) {
     registerTape(plugin);
     registerTension(plugin);
     registerRevenant(plugin);
+    registerAnalog(plugin);
 }
 
 #ifndef SC_COMBINED

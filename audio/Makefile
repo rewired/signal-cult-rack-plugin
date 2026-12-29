@@ -1,6 +1,7 @@
 SC_KIT_DIR ?= ../shared/kit
 SOURCES += src/plugin.cpp src/drift/plugin.cpp src/score/plugin.cpp src/filtercult/plugin.cpp src/overchoir/plugin.cpp
-SOURCES += src/ampcone/plugin.cpp
+SOURCES += src/ampcone/plugin.cpp src/analog/plugin.cpp
+build/src/analog/plugin.cpp.o: CXXFLAGS += -std=gnu++20 -fno-char8_t -fno-finite-math-only
 build/src/ampcone/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 # The combined build registers the same instrument through the video node adapter.
 ifneq ($(PART),audio)
@@ -122,4 +123,10 @@ test-revenant:
 	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror tests/revenant.cpp -o build/check-revenant
 	./build/check-revenant
 
-test-native: test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-rift test-rift-rack
+.PHONY: test-analog
+test-analog:
+	@mkdir -p build
+	$(CXX) -std=c++20 -O3 -Wall -Wextra -Werror tests/analog.cpp -o build/check-analog
+	./build/check-analog
+
+test-native: test-analog test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-rift test-rift-rack

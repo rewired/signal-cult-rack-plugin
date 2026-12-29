@@ -3,7 +3,9 @@ import json
 import subprocess
 import sys
 
-REPO = 'rewired/signal-cult-rack'
+# The release tools import this module for the historical release repository.
+# The standalone workflow is restricted to the plugin repository.
+REPO = 'rewired/signal-cult-rack-plugin' if __name__ == '__main__' else 'rewired/signal-cult-rack'
 PATHS = {'.github/workflows/plugin.yml', '.github/workflows/link-internet.yml'}
 MAX_ATTEMPTS = 4
 

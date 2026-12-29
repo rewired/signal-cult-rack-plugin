@@ -4,7 +4,7 @@ Use `SignalCult` for the combined plugin. An early Video beta used the same ID. 
 
 [Signal Cult for VCV Rack](https://docs.signal-cult.works/)
 
-Keep Audio, Video, Link, Patchport, shared code and documentation together in this repository. Read shared/kit/guidelines before editing. Include dependent changes in the same branch. External Ableton Link and Asio remain pinned.
+Build Audio, Video and Link together. Use the assembled workspace for the documentation, website and Patchport procedures below. Read shared/kit/guidelines before editing. Include dependent changes in the same branch. External Ableton Link and Asio remain pinned.
 
 Build SignalCult at the root. Preserve the root version, registered IDs and model order during structural changes. Run python assemble.py manifest after module edits and python assemble.py check before builds. Keep Patchport independent under patchport/ with its own version and worker. Never include it in the Library build.
 
@@ -14,7 +14,7 @@ Use context-specific Stoermelder GLUE labels in patches, generators, demos, tuto
 
 ## Combined release workflow
 
-Follow [the release guide](tools/RELEASE.md) for every combined release. Use `python tools/release.py prepare VERSION` for the reviewed main commit, `status` for progress and `resume` after interruptions. Verify all four Rack jobs, package checks, license checks and local QA on the exact candidate SHA. Only Link desktop may reuse a complete successful four-platform build from a main ancestor with identical build inputs and verified artifact digests. Record both commits and recheck provenance before publishing. Use `python tools/release_ci.py` for CI alone. Automatically retry only confirmed GitHub-hosted runner allocation failures, up to three retries.
+Run publication commands only in the release repository rewired/signal-cult-rack. Follow [the release guide](https://github.com/rewired/signal-cult-rack/blob/main/tools/RELEASE.md) for every combined release. Use `python tools/release.py prepare VERSION` for the reviewed main commit, `status` for progress and `resume` after interruptions. Verify all four Rack jobs, package checks, license checks and local QA on the exact candidate SHA. Only Link desktop may reuse a complete successful four-platform build from a main ancestor with identical build inputs and verified artifact digests. Record both commits and recheck provenance before publishing. Use `python tools/release_ci.py` for CI alone. Automatically retry only confirmed GitHub-hosted runner allocation failures, up to three retries.
 
 Use `publish VERSION` only for an authorized release. Verify public downloads before updating Pages, then verify the installed Windows package and backup. Run `library VERSION` only for a requested Library submission. Keep Patchport separate. For a timed dry run of pushed main use `python tools/release.py rehearse --head` with local publication simulation and a disposable installation profile. Use `rehearse VERSION` to compare a published tag with its downloads. Leave tags, releases, branches, Pages, the active Rack profile and the Library untouched during either rehearsal.
 
@@ -24,7 +24,7 @@ For every new or revised button, pad, selector, toggle, display or interactive a
 
 ## Website and archives
 
-Maintain all Rack code, manuals, website sources and releases in [rewired/signal-cult-rack](https://github.com/rewired/signal-cult-rack). Keep the Resolve/OpenFX repository separate. Use the [public site](https://docs.signal-cult.works/) and its audio/, video/, link/ and patchport/ paths. Keep the former [GitHub Pages URL](https://rewired.github.io/signal-cult-rack/) working as a redirect. Preserve chapter fragments, query strings, language selection and offline navigation.
+Use the matching documentation checkout for website sources and manuals. Keep the Resolve/OpenFX repository separate. Use the [public site](https://docs.signal-cult.works/) and its audio/, video/, link/ and patchport/ paths. Keep the former [GitHub Pages URL](https://rewired.github.io/signal-cult-rack/) working as a redirect. Preserve chapter fragments, query strings, language selection and offline navigation.
 
 Generate and verify the combined site locally with tools/pages.py as described in [the Pages guide](tools/PAGES.md). On explicit publication, append only the verified static site to the existing published-site branch of signal-cult-rack. Keep .nojekyll and the CNAME for docs.signal-cult.works, and check the deployed files. Preserve the active tour branch and any uncommitted website work. Never publish development release links before their assets exist.
 
@@ -32,6 +32,6 @@ Keep signal-cult-vcv, signal-cult-audio-vcv, signal-cult-video-vcv, signal-cult-
 
 ## Signal Cult Video
 
-Before planning, implementing or reviewing any change that affects Signal Cult Video, you **MUST** read and follow the [Signal Cult Video Development Guidelines](video/docs/architecture/SIGNAL-CULT-VIDEO-DEVELOPMENT.md) alongside the shared guidelines. This requirement also applies to changes in shared code, integrations and tooling that affect Video, wherever they are made.
+Before planning, implementing or reviewing any change that affects Signal Cult Video, you **MUST** read and follow the [Signal Cult Video Development Guidelines](https://github.com/rewired/signal-cult-docs/blob/main/video/docs/architecture/SIGNAL-CULT-VIDEO-DEVELOPMENT.md) alongside the shared guidelines. This requirement also applies to changes in shared code, integrations and tooling that affect Video, wherever they are made.
 
 Use the guidelines’ review checklist before completing the change. Record the applicable verification results, any unverified configurations and the reasons for any deviations from **SHOULD** recommendations.

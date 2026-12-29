@@ -16,7 +16,7 @@ concurrency:
 jobs:
   retry:
     if: >-
-      github.repository == 'rewired/signal-cult-rack' &&
+      github.repository == 'rewired/signal-cult-rack-plugin' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
       github.event.workflow_run.conclusion == 'failure' &&

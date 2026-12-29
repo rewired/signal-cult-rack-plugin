@@ -1,5 +1,6 @@
 #include "../shared/plugin.hpp"
 #include <sc/ui.hpp>
+#include <sc/transport.hpp>
 #include "engine.hpp"
 
 namespace revenant {
@@ -22,7 +23,7 @@ struct Revenant : sc::ui::CvBankModule {
     bool seen = false, oldCapture = false, oldStrike = false;
     unsigned tick = 0;
     std::atomic<float> wave[bins]{}, meters[8]{}, values[Count]{}, cursor{0};
-    std::atomic<bool> frozen{false};
+    std::atomic<bool> frozen{false}, clockReady{false};
     Revenant() {
         for (auto &x : wave)
             x = 0;
@@ -149,6 +150,7 @@ struct Revenant : sc::ui::CvBankModule {
             for (int k = 0; k < 8; k++)
                 meters[k] = engine.energy[k];
             frozen = e.freeze;
+            clockReady = period > 0;
             int base = e.freeze ? engine.heldStart : engine.head;
             for (int i = 0; i < bins; i++)
                 wave[i] = engine.read(0, engine.wrap(base + i * engine.len / bins)).l;
@@ -193,7 +195,6 @@ struct Panel : sc::ui::CvBankPanel {
         auto accent = [m]() -> const sc::AccentSpec & {
             return m ? m->getAccentSpec() : sc::productAccent(sc::ProductId::Audio);
         };
-        chrome->addChild(new Caption({404, 13}, {210, 16}, "GRANULAR FEEDBACK PROCESSOR", 8.5f));
         chrome->addChild(new Card({12, 49}, {64, 295}, Card::Kind::Input));
         chrome->addChild(new Card({556, 49}, {62, 295}, Card::Kind::Output));
         chrome->addChild(new Card({80, 309}, {104, 35}, Card::Kind::Input));
@@ -238,39 +239,71 @@ struct Panel : sc::ui::CvBankPanel {
                 chrome->addChild(caption);
             }
         }
+        constexpr const char *labels[] = {"FREEZE", "CAPTURE", "STRIKE"};
         for (int i = 0; i < 3; i++) {
-            auto *p = createParam<sc::ui::PillToggle>({406.f, 246.f + 32 * i}, m, Freeze + i);
-            p->box.size = {144, 24};
-            p->momentary = i != 0;
-            p->accentFn = accent;
-            p->offLabel = p->onLabel = i == 0 ? "FREEZE" : i == 1 ? "CAPTURE" : "STRIKE";
-            addParam(p);
+            float x = 430.f + 48 * i;
+            auto *pad = createParam<sc::ui::TransportPad>({x - 15.75f, 300}, m, Freeze + i);
+            pad->setCompact();
+            pad->plugin = pluginInstance;
+            pad->momentary = i != 0;
+            pad->accent = [accent] { return sc::displayAccent(accent()); };
+            if (i == 1)
+                pad->record = true;
+            else
+                pad->offIcon = sc::ui::PanelIcon(pluginInstance, i == 0 ? "pause" : "play_arrow");
+            if (i == 0)
+                pad->effective = [m] {
+                    return m && (m->frozen.load() || m->params[Freeze].getValue() > .5f);
+                };
+            addParam(pad);
+            chrome->addChild(new Caption({x - 24, 329}, {48, 14}, labels[i], 8.f));
         }
         for (int i = 0; i < 2; i++) {
             int param = SizeTime + i;
+            float x = 188.f + 108 * i;
+            chrome->addChild(new Caption({x, 308}, {104, 13}, i ? "GRAIN RATE" : "GRAIN LENGTH", 8.5f));
             auto *button = new sc::ui::PanelActionButton;
-            button->box = {{188.f + 108 * i, 310}, {104, 24}};
+            button->box = {{x, 322}, {104, 22}};
             button->chevron = {pluginInstance, "expand_more"};
             button->accent = [accent] { return sc::panelAccent(accent()); };
             button->value = [m, param] {
-                return std::string(param == SizeTime ? "SIZE  " : "DENS  ") + notes[m ? m->note(param) : 0];
+                if (m && param == DensityTime && m->inputs[Hit].isConnected())
+                    return std::string("STRIKE IN");
+                int n = m ? m->note(param) : 0;
+                if (!n)
+                    return std::string(param == SizeTime ? "SIZE KNOB" : "DENS KNOB");
+                return std::string(m->clockReady.load() ? "CLOCK  " : "NO CLK  ") + notes[n];
             };
-            button->hint = [] {
-                return std::string(
-                    "Timing relative to CLK (quarter notes). Free until two clock pulses arrive.");
+            button->hint = [m, param] {
+                if (m && param == DensityTime && m->inputs[Hit].isConnected())
+                    return std::string("STRIKE triggers each grain. Unplug it to resume automatic timing.");
+                std::string hint =
+                    param == SizeTime ? "Grain duration in milliseconds (SIZE)" : "Grains per second (DENS)";
+                hint += " or a note length. Send quarter notes to CLK.";
+                if (m && m->note(param) && !m->clockReady.load())
+                    hint += " Using the knob until two clock pulses arrive.";
+                return hint;
             };
             button->activate = [m, param] {
                 if (!m)
                     return;
                 auto *menu = createMenu();
-                for (int n = 0; n < int(std::size(notes)); n++)
+                menu->addChild(createMenuLabel(param == SizeTime ? "Grain length" : "Time between grains"));
+                for (int n = 0; n < int(std::size(notes)); n++) {
+                    if (n == 1)
+                        menu->addChild(createMenuLabel("Sync to CLK (quarter notes)"));
+                    std::string name = n ? notes[n] : param == SizeTime ? "SIZE knob (ms)" : "DENS knob (Hz)";
+                    if (name.back() == 'T' || name.back() == '.')
+                        name =
+                            name.substr(0, name.size() - 1) + (name.back() == 'T' ? " triplet" : " dotted");
                     menu->addChild(createCheckMenuItem(
-                        notes[n], "",
+                        name, "",
                         [id = m->id, param, n] {
                             auto *mod = sc::findModule<Revenant>(id);
                             return mod && mod->note(param) == n;
                         },
                         [id = m->id, param, n] { selectNote(id, param, n); }));
+                }
             };
             addChild(button);
         }
@@ -301,7 +334,7 @@ struct Panel : sc::ui::CvBankPanel {
             text(132 + 108 * (i / 8), 72 + 32 * (i % 8), label, colors.mutedInk, 8);
         }
         nvgBeginPath(vg);
-        nvgRoundedRect(vg, 406, 49, 144, 194, 5);
+        nvgRoundedRect(vg, 406, 49, 144, 241, 5);
         nvgFillColor(vg, colors.displayGlass);
         nvgFill(vg);
         auto line = [&](float x, float y, float u, float v, NVGcolor c, float w = 1) {
@@ -332,10 +365,12 @@ struct Panel : sc::ui::CvBankPanel {
             line(414 + i, last, 415 + i, y, mint, 1.5f);
             last = y;
         }
-        text(437, 227, "GEN  1–8", sc::gray(220));
+        text(478, 228, "GENERATIONS", sc::gray(220));
         for (int i = 0; i < 8; i++) {
-            float h = source ? unit(source->meters[i].load() * .25f) * 16 : 0;
-            line(472 + i * 9, 235, 472 + i * 9, 234 - h, h > .2f ? mint : sc::gray(95), 5);
+            float h = source ? unit(source->meters[i].load() * .25f) * 31 : 0;
+            float x = 422.f + i * 16;
+            line(x, 270, x, 269 - h, h > .2f ? mint : sc::gray(95), 8);
+            text(x, 280, std::to_string(i + 1), sc::gray(190), 8.f);
         }
         nvgRestore(vg);
     }

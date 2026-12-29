@@ -5,7 +5,7 @@
 
 namespace revenant {
 using namespace rack;
-enum Param { Freeze = Count * 2, Capture, Strike, SizeTime, DensityTime, Params };
+enum Param { Freeze = Count * 2, Capture, Strike, SizeTime, DensityTime, Playback, Params };
 enum In { Left, Right, RetL, RetR, Hold, Take, Clock, Reset, Oct, Hit, CV, Inputs = CV + Count };
 enum Out { Pulse, Envelope, Phase, Age, Random, SendL, SendR, MainL, MainR, Outputs };
 constexpr const char *inText[] = {"IN L", "IN R", "RET L", "RET R",  "FRZ",
@@ -19,8 +19,9 @@ struct Revenant : sc::ui::CvBankModule {
     Engine engine;
     sc::SchmittGate clock, reset, hold, take, hit;
     dsp::PulseGenerator pulse;
-    float elapsed = 0, period = 0;
-    bool seen = false, oldCapture = false, oldStrike = false;
+    GrainClock timing;
+    int displayCountdown = 0;
+    bool oldCapture = false, oldStrike = false;
     unsigned tick = 0;
     std::atomic<float> wave[bins]{}, meters[8]{}, values[Count]{}, cursor{0};
     std::atomic<bool> frozen{false}, clockReady{false};
@@ -41,6 +42,8 @@ struct Revenant : sc::ui::CvBankModule {
             configInput(CV + i, std::string(s.name) + " CV");
         }
         configSwitch(Freeze, 0, 1, 0, "Freeze", {"Live", "Frozen"});
+        configSwitch(Playback, 0, 2, Linear, "Playback quality", {"Linear", "Cubic", "Filtered sinc"});
+        getParamQuantity(Playback)->randomizeEnabled = false;
         configButton(Capture, "Capture last two seconds and freeze");
         configButton(Strike, "Strike grain");
         for (int p : {SizeTime, DensityTime})
@@ -65,8 +68,9 @@ struct Revenant : sc::ui::CvBankModule {
     void initState(float sr) {
         engine.prepare(sr);
         tick = 0;
-        elapsed = period = 0;
-        seen = oldCapture = oldStrike = false;
+        timing = {};
+        displayCountdown = 0;
+        oldCapture = oldStrike = false;
         clock.reset();
         reset.reset();
         hold.reset();
@@ -102,31 +106,27 @@ struct Revenant : sc::ui::CvBankModule {
         e.freeze = hold.isHigh() || params[Freeze].getValue() > .5f;
         e.manual = inputs[Hit].isConnected();
         e.reset = reset.process(voltage(Reset));
-        elapsed += args.sampleTime;
-        bool edge = clock.process(voltage(Clock));
-        if (!inputs[Clock].isConnected()) {
-            seen = false;
-            period = 0;
-        }
-        if (edge) {
-            if (!period && note(DensityTime))
-                engine.phase = 1;
-            if (seen && elapsed > .001f)
-                period = elapsed;
-            elapsed = 0;
-            seen = true;
-        }
+        bool edge = timing.tick(inputs[Clock].isConnected(), clock.process(voltage(Clock)), args.sampleRate);
+        if (e.reset)
+            timing.beat = 0;
+        double period = timing.period / double(args.sampleRate);
         if (!(tick % 16) || edge || e.strike || e.reset) {
             for (int i = 0; i < Count; i++)
                 engine.control[i] = specs[i].value(mod(i).liveNorm);
+            engine.quality = std::clamp(int(params[Playback].getValue()), 0, 2);
+            engine.increment = 0;
             if (period > 0) {
                 int s = note(SizeTime), d = note(DensityTime);
                 // Keep the signed CV rings useful while the base duration is clocked.
                 auto scale = [&](int i) { return std::exp2(2 * (mod(i).liveNorm - params[i].getValue())); };
                 if (s)
-                    engine.control[Size] = std::clamp(period * beats[s] * 1000 * scale(Size), 2.f, 2000.f);
-                if (d)
-                    engine.control[Density] = std::clamp(scale(Density) / (period * beats[d]), .5f, 500.f);
+                    engine.control[Size] = std::clamp(float(period * beats[s] * 1000 * scale(Size)), 2.f, 2000.f);
+                if (d) {
+                    const int ticks = int(std::round(24 * beats[d]));
+                    engine.increment = timing.sync(engine.phase, ticks, scale(Density), args.sampleRate,
+                                                   edge && !e.manual);
+                    engine.control[Density] = float(engine.increment * args.sampleRate);
+                }
             }
             engine.update();
         }
@@ -144,16 +144,18 @@ struct Revenant : sc::ui::CvBankModule {
                      r.main.r};
         for (int i = 0; i < Outputs; i++)
             outputs[i].setVoltage(v[i]);
-        if (!(tick++ % 1024)) {
+        ++tick;
+        if (--displayCountdown <= 0) {
+            displayCountdown = int(args.sampleRate / 50);
             for (int i = 0; i < Count; i++)
-                values[i] = engine.control[i];
+                values[i].store(engine.control[i], std::memory_order_relaxed);
             for (int k = 0; k < 8; k++)
-                meters[k] = engine.energy[k];
-            frozen = e.freeze;
-            clockReady = period > 0;
+                meters[k].store(engine.energy[k], std::memory_order_relaxed);
+            frozen.store(e.freeze, std::memory_order_relaxed);
+            clockReady.store(period > 0, std::memory_order_relaxed);
             int base = e.freeze ? engine.heldStart : engine.head;
             for (int i = 0; i < bins; i++)
-                wave[i] = engine.read(0, engine.wrap(base + i * engine.len / bins)).l;
+                wave[i].store(engine.read(0, engine.wrap(base + i * engine.len / bins)).l, std::memory_order_relaxed);
             float pos = -1;
             uint64_t newest = 0;
             for (int i = 0; i < engine.active; i++)
@@ -161,7 +163,7 @@ struct Revenant : sc::ui::CvBankModule {
                     pos = float(engine.wrap(int(engine.voices[i].pos) - base)) / engine.len;
                     newest = engine.voices[i].serial;
                 }
-            cursor = pos;
+            cursor.store(pos, std::memory_order_relaxed);
         }
     }
 };
@@ -311,6 +313,13 @@ struct Panel : sc::ui::CvBankPanel {
     void appendContextMenu(ui::Menu *menu) override {
         CvBankPanel::appendContextMenu(menu);
         sc::addAccentMenu(menu, source);
+        if (!source)
+            return;
+        auto* q = static_cast<engine::SwitchQuantity*>(source->getParamQuantity(Playback));
+        menu->addChild(createIndexSubmenuItem(q->name, q->labels, [id = source->id] {
+            auto* m = sc::findModule<Revenant>(id);
+            return m ? size_t(m->params[Playback].getValue()) : size_t(0);
+        }, [id = source->id](size_t i) { selectNote(id, Playback, int(i)); }));
     }
     void draw(const DrawArgs &args) override {
         CvBankPanel::draw(args);

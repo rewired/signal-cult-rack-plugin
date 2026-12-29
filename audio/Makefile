@@ -117,6 +117,12 @@ test-rift-rack:
 	$(RACK_TEST_ENV) ./build/check-rift-rack
 
 
+.PHONY: benchmark-effects
+benchmark-effects:
+	mkdir -p build
+	$(CXX) -std=c++17 -O3 -fno-finite-math-only tests/benchmark-effects.cpp -o build/benchmark-effects
+	./build/benchmark-effects
+
 .PHONY: test-revenant
 test-revenant:
 	@mkdir -p build

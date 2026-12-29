@@ -14,7 +14,8 @@ enum Input { Left = Count, Right, Ping, Pitch, Shake, Clk, Inputs };
 
 struct Tension : sc::ui::CvBankModule {
     static constexpr int Strike = 2 * Count;
-    static constexpr int Rattle = Strike + 1, Collide = Rattle + 1;
+    static constexpr int Rattle = Strike + 1, Collide = Rattle + 1, Quality = Collide + 1;
+    int displayCountdown = 0;
     std::atomic<bool> shaking{false};
     std::atomic<unsigned> offsets{0x808080};
     Tank tank;
@@ -32,7 +33,7 @@ struct Tension : sc::ui::CvBankModule {
     std::atomic<float> live[Count]{};
 
     Tension() {
-        config(Collide + 1, Inputs, 5, 0);
+        config(Quality + 1, Inputs, 5, 0);
         setDefaultAccent(sc::ProductId::Audio);
         for (int i = 0; i < Count; ++i) {
             live[i] = defaults[i];
@@ -46,6 +47,8 @@ struct Tension : sc::ui::CvBankModule {
         configButton(Strike, "Ping the springs");
         configButton(Rattle, "Shake the tank");
         configSwitch(Collide, 0, 1, 1, "Spring collisions", {"Off", "On"});
+        configSwitch(Quality, 0, 1, 0, "Tank quality", {"Full", "Eco"});
+        getParamQuantity(Quality)->randomizeEnabled = false;
         configInput(Shake, "Shake (trigger or sustained, 0-10 V)");
         for (int i = 0; i < 3; ++i)
             configOutput(2 + i, string::f("Spring %c direct", 'A' + i));
@@ -76,6 +79,7 @@ struct Tension : sc::ui::CvBankModule {
         tank.~Tank();
         new (&tank) Tank(rate);
         first = true;
+        displayCountdown = 0;
     }
     void onSampleRateChange(const SampleRateChangeEvent& e) override { clear(e.sampleRate); }
     void onReset(const ResetEvent& e) override {
@@ -88,10 +92,13 @@ struct Tension : sc::ui::CvBankModule {
                                             std::isfinite(v) ? v : 0.f, -10, 10, false);
     }
     void process(const ProcessArgs& args) override {
+        const bool display = --displayCountdown <= 0;
+        if (display)
+            displayCountdown = int(args.sampleRate / 60);
         for (int i = 0; i < Count; ++i) {
             float target = mod(i).liveNorm;
             smooth[i] += (first ? 1.f : args.sampleTime * 250.f) * (target - smooth[i]);
-            if ((args.frame & 31) == 0)
+            if (display)
                 live[i].store(smooth[i], std::memory_order_relaxed);
         }
         first = false;
@@ -125,14 +132,19 @@ struct Tension : sc::ui::CvBankModule {
         const bool edge = clockGate.process(audio(inputs[Clk].getVoltage()));
         const bool pulse = connected && beat.tick(edge, args.sampleRate);
         const float decay = beat.decay(smooth[Decay], args.sampleRate);
+        tank.directMask = 0;
+        for (int i = 0; i < 3; ++i)
+            if (outputs[2 + i].isConnected())
+                tank.directMask |= 1u << i;
+        tank.eco = params[Quality].getValue() > .5f;
         auto wet = tank.tick((l + r) * .1f, smooth[Drip], smooth[Decay], smooth[Tone],
                              pitch, channels, pressed || triggered, strength, params[Collide].getValue() > .5f,
                              beat.period ? decay : 0.f, pulse, hit);
-        if ((args.frame & 31) == 0)
+        if (display)
             notes.store(channels ? tank.displayNotes() : 0u, std::memory_order_relaxed);
         for (int i = 0; i < 3; ++i)
             outputs[2 + i].setVoltage(tank.direct[i]);
-        if ((args.frame & 63) == 0) {
+        if (display) {
             tempo.store(beat.period ? int(std::round(60.f * args.sampleRate / beat.period)) :
                         connected ? -1 : 0, std::memory_order_relaxed);
             division.store(beat.index, std::memory_order_relaxed);
@@ -319,6 +331,23 @@ struct Panel : sc::ui::CvBankPanel {
         if (!module)
             return;
         const auto id = module->id;
+        auto* quantity = static_cast<engine::SwitchQuantity*>(module->getParamQuantity(Tension::Quality));
+        menu->addChild(createIndexSubmenuItem(quantity->name, quantity->labels, [id] {
+            auto* m = sc::findModule<Tension>(id);
+            return m ? size_t(m->params[Tension::Quality].getValue()) : size_t(0);
+        }, [id](size_t i) {
+            auto* m = sc::findModule<Tension>(id);
+            if (!m || m->params[Tension::Quality].getValue() == float(i))
+                return;
+            auto* change = new history::ParamChange;
+            change->name = "set tank quality";
+            change->moduleId = id;
+            change->paramId = Tension::Quality;
+            change->oldValue = m->params[Tension::Quality].getValue();
+            change->newValue = float(i);
+            m->getParamQuantity(Tension::Quality)->setValue(float(i));
+            APP->history->push(change);
+        }));
         menu->addChild(createCheckMenuItem("Spring collisions", "", [id] {
             auto* m = sc::findModule<Tension>(id);
             return m && m->params[Tension::Collide].getValue() > .5f;

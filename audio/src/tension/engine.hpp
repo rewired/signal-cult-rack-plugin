@@ -2,12 +2,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <vector>
 
 namespace tension {
 // Mono input, stereo wet output. Julian Parker (2011), sections 2, 3.1
 // https://doi.org/10.1155/2011/646134 . Full rate, custom tank and decay.
 struct Delay {
-    float z[12288]{};
+    std::vector<float> z;
     int i = 0;
     float tick(float x, int length) {
         float y = z[i];
@@ -18,17 +19,55 @@ struct Delay {
     }
 };
 
-template <int M, int MaxK> struct Cascade {
-    float z[MaxK][M]{};
+template <int M> struct Cascade {
+    std::vector<std::array<float, M>> z;
     int i = 0;
-    float tick(float x, int k, float a) {
-        for (auto& s : z[i]) {
-            float y = s + a * x;
-            s = x - a * y;
-            x = y;
-        }
-        if (++i == k)
+    auto& next() {
+        auto& row = z[i];
+        if (++i == int(z.size()))
             i = 0;
+        return row;
+    }
+    // Interleave three independent dependency chains even when their
+    // delay lengths differ. Never gather across samples of the same chain.
+    static void run(Cascade& a, Cascade& b, Cascade& c, float* x,
+                    float ca, float cb, float cc, int stages = M) {
+        auto& u = a.next();
+        auto& v = b.next();
+        auto& w = c.next();
+        for (int j = 0; j < stages; ++j) {
+            float l = u[j] + ca * x[0];
+            float m = v[j] + cb * x[1];
+            float r = w[j] + cc * x[2];
+            u[j] = x[0] - ca * l;
+            v[j] = x[1] - cb * m;
+            w[j] = x[2] - cc * r;
+            x[0] = l;
+            x[1] = m;
+            x[2] = r;
+        }
+        if (stages < M) {
+            // Discard the unused part of each row as it passes in Eco.
+            std::fill(u.begin() + stages, u.end(), 0.f);
+            std::fill(v.begin() + stages, v.end(), 0.f);
+            std::fill(w.begin() + stages, w.end(), 0.f);
+        }
+    }
+};
+
+// Four contiguous lanes let GCC/Clang vectorize across the independent
+// springs on x86 and ARM. The last lane is silent. No ISA-specific ABI.
+struct Wide {
+    using Frame = std::array<float, 4>;
+    alignas(16) Frame state[200]{};
+    Frame tick(Frame x) {
+        for (auto& s : state) {
+            for (int j = 0; j < 4; ++j) {
+                const float y = s[j] + (-.62f) * x[j];
+                s[j] = x[j] - (-.62f) * y;
+                x[j] = y;
+            }
+        }
         return x;
     }
 };
@@ -64,9 +103,9 @@ struct Butter {
 // return so changing Drip never changes the main loop gain or stored energy.
 struct Spring {
     Delay travel, bypass, fast, bounce;
-    Cascade<50, 64> chirp;
-    Cascade<200, 1> wide;
-    Cascade<112, 32> splash;
+    Cascade<50> chirp;
+    Cascade<112> splash;
+    float wideInput = 0, delayed = 0;
     Biquad bite;
     Butter lp[2], hp[2], limit[2], cut[2];
     int k, length, align, early, quick;
@@ -79,6 +118,13 @@ struct Spring {
         early = length / 2 + int(rate * .00273f);
         quick = length / 2 + int(rate * .00035f);
         align = int(std::round(100 * k * (1 - a) / (1 + a)));
+        // Allocate only at initialization or a host rate change.
+        travel.z.resize(length);
+        bypass.z.resize(align);
+        fast.z.resize(quick);
+        bounce.z.resize(early);
+        chirp.z.resize(2 * k);
+        splash.z.resize(k);
         double fc = rate / (2 * k);
         bite.setup(rate, fc * .37, .85, true);
         for (int i = 0; i < 2; ++i) {
@@ -95,20 +141,23 @@ struct Spring {
         fastGain = std::min(.90f, std::exp(logGainPerSample * (quick + 200)));
         earlyGain = std::min(.78f, std::exp(logGainPerSample * (early + 20 * k)));
     }
-    float tick(float input, float amount, float rattle = 0.f) {
+    void begin(float input, float rattle, float& hi, float& hit) {
         const float x = input + rattle;
         float v = travel.tick(x - feedback * low, length);
         float lo = float(lp[1].tick(lp[0].tick(v)));
-        float hi = float(hp[1].tick(hp[0].tick(v)));
-        float y = bypass.tick(lo, align) + chirp.tick(hi, 2 * k, -a);
-        y = float(limit[1].tick(limit[0].tick(y)));
-        low += loss * (y - low);
-        high = wide.tick(fast.tick(x - fastGain * high, quick), 1, -.62f);
-        air += .67f * (high - air);
+        hi = float(hp[1].tick(hp[0].tick(v)));
+        delayed = bypass.tick(lo, align);
+        wideInput = fast.tick(x - fastGain * high, quick);
         // The tank gets the full mechanical drive, the early chirp only a fraction.
         float attack = std::tanh(3.8f * float(bite.tick(input + .12f * rattle)));
-        float hit = bounce.tick(attack - earlyGain * drip, early);
-        drip = float(cut[1].tick(cut[0].tick(splash.tick(hit, k, .70f))));
+        hit = bounce.tick(attack - earlyGain * drip, early);
+    }
+    float finish(float hi, float hit, float amount, float sample) {
+        float y = float(limit[1].tick(limit[0].tick(delayed + hi)));
+        low += loss * (y - low);
+        drip = float(cut[1].tick(cut[0].tick(hit)));
+        high = sample;
+        air += .67f * (high - air);
         return y + .25f * air + 1.35f * amount * drip;
     }
 };
@@ -334,12 +383,16 @@ struct Tank {
     std::array<float, 3> held{};
 
     Spring a, b, c;
+    Wide wide;
+    unsigned directMask = 7;
+    bool eco = false;
+    float lastGain = 1.f, lastTone = -1.f;
     Biquad driver;
     float rate, toneState[2]{}, toneCoeff = 1;
     unsigned clock = 0;
 
     explicit Tank(float sampleRate = 48000) {
-        rate = std::clamp(sampleRate, 8000.f, 192000.f);
+        rate = std::max(8000.f, sampleRate);
         ceilingNote = 60.f + 12.f * std::log2(.45f * rate / 261.6255653f);
         hp = 1.f - std::exp(-3200.f / rate);
         release = std::exp(-85.f / rate);
@@ -367,11 +420,17 @@ struct Tank {
                               float decaySeconds = 0, bool pulse = false, float pingNoise = 0.f) {
         if ((clock++ & 15u) == 0) {
             float gain = -6.907755f / (rate * (decaySeconds > 0 ? decaySeconds : seconds(time)));
-            damping = std::exp(double(gain));
-            a.decay(gain);
-            b.decay(gain);
-            c.decay(gain);
-            toneCoeff = 1.f - std::exp(-6.283185f * (650.f + 15350.f * tone * tone) / rate);
+            if (gain != lastGain) {
+                lastGain = gain;
+                damping = std::exp(double(gain));
+                a.decay(gain);
+                b.decay(gain);
+                c.decay(gain);
+            }
+            if (tone != lastTone) {
+                lastTone = tone;
+                toneCoeff = 1.f - std::exp(-6.283185f * (650.f + 15350.f * tone * tone) / rate);
+            }
         }
         float x = std::tanh(2.4f * float(driver.tick(in + pingNoise)));
         suspension.excite(in, strike, 1.f / rate);
@@ -400,9 +459,16 @@ struct Tank {
                 previous[i] = 0;
             return .61f * edge;
         };
-        float l = a.tick(excite(0), amount, shakeNoise(0));
-        float mid = b.tick(excite(1), amount, shakeNoise(1));
-        float r = c.tick(excite(2), amount, shakeNoise(2));;
+        float hi[3], hit[3];
+        a.begin(excite(0), shakeNoise(0), hi[0], hit[0]);
+        b.begin(excite(1), shakeNoise(1), hi[1], hit[1]);
+        c.begin(excite(2), shakeNoise(2), hi[2], hit[2]);
+        Cascade<50>::run(a.chirp, b.chirp, c.chirp, hi, -a.a, -b.a, -c.a);
+        Cascade<112>::run(a.splash, b.splash, c.splash, hit, .70f, .70f, .70f, eco ? 56 : 112);
+        const auto w = wide.tick({a.wideInput, b.wideInput, c.wideInput, 0.f});
+        float l = a.finish(hi[0], hit[0], amount, w[0]);
+        float mid = b.finish(hi[1], hit[1], amount, w[1]);
+        float r = c.finish(hi[2], hit[2], amount, w[2]);
         // The mono root normalizes missing lanes. Never read a fourth voice.
         const bool tuned = pitch && channels > 0;
         if (tuned || blend > 0.f) {
@@ -411,6 +477,13 @@ struct Tank {
             for (int i = 0; i < 3; ++i) {
                 if (tuned)
                     held[i] = pitch[i < channels ? i : 0];
+                // Mono normalization and unison share the same rotation.
+                // Keep independent oscillator energy and audio-rate pitch.
+                if (i && held[i] == modes[0].last && held[i] != modes[i].last) {
+                    modes[i].last = modes[0].last;
+                    modes[i].cosine = modes[0].cosine;
+                    modes[i].sine = modes[0].sine;
+                }
                 float& spring = *springs[i];
                 // Excite the tuned mode from this spring's pickup and driver.
                 const float drive = (x * .002f + spring * .00055f) * (48000.f / rate);
@@ -421,9 +494,9 @@ struct Tank {
             }
         }
         // Independent, voltage-limited pickup taps before stereo summing and Tone.
-        direct[0] = 10.f * std::tanh(.16f * l);
-        direct[1] = 10.f * std::tanh(.16f * mid);
-        direct[2] = 10.f * std::tanh(.16f * r);
+        direct[0] = (directMask & 1u) ? 10.f * std::tanh(.16f * l) : 0.f;
+        direct[1] = (directMask & 2u) ? 10.f * std::tanh(.16f * mid) : 0.f;
+        direct[2] = (directMask & 4u) ? 10.f * std::tanh(.16f * r) : 0.f;
         motion[0].tick(l, 1.f / rate);
         motion[1].tick(mid, 1.f / rate);
         motion[2].tick(r, 1.f / rate);

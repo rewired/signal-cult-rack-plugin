@@ -1,0 +1,86 @@
+# Signal Cult for VCV Rack
+
+[All manuals and downloads](https://docs.signal-cult.works/) · [Audio](https://docs.signal-cult.works/audio/) · [Video](https://docs.signal-cult.works/video/) · [Link](https://docs.signal-cult.works/link/) · [Patchport](https://docs.signal-cult.works/patchport/) · [Patchport downloads](https://docs.signal-cult.works/patchport/download/)
+
+[Download Signal Cult for Rack 2](https://github.com/rewired/signal-cult-rack/releases/latest) for Windows x64, Linux x64, macOS Intel or Apple Silicon. Install one `SignalCult` package for Audio, Video and Link. Each has its own manual and examples. [Patchport](patchport/) is an optional Windows VST3 host with its own [GitHub release](https://github.com/rewired/signal-cult-rack/releases/tag/patchport-v2.0.42).
+
+| Work | Directory |
+|---|---|
+| Rack build and VCV Library | Repository root |
+| Audio, Video, network modules | [audio](audio/), [video](video/), [link](link/) |
+| Common UI and manual engine | [shared/kit](shared/kit/) |
+| Landing page | [shared](shared/) |
+| VST3 host for Windows | [patchport](patchport/) |
+
+Project guide · [English](docs/PROJECT.md) · [Deutsch](docs/PROJECT.de.md)
+
+## What's new in 2.2.3
+
+Play spectral chords with Overchoir, couple two oscillators in Strange Pact or turn video into notes with Particles. Preview Filter Rite models on the incoming signal, pair AMP with CONE and record stereo loops with Tape. Pitch Halo visualizes notes and Shader Rite Audio feeds audio analysis to shaders.
+
+## What's new in 2.2.2
+
+[Drift](https://docs.signal-cult.works/audio/drift/) now spans 68 HP and adds dedicated polyphonic outputs. Allow 18 HP more per instance. Move individual EOS cables to the optional Drift Out Poly expander and split the channels as needed. Drift In Poly adds eight assignable input buses. New Video modules can default to 0–10 V or ±5 V for direct CV.
+
+## What's new in 2.2.1
+
+Browse 81 models and sequence transitions in [Filter Rite](https://docs.signal-cult.works/audio/filtercult/#tour). Use [Score](https://docs.signal-cult.works/audio/score/#score) with its two expanders and share grouped meters with [Drift](https://docs.signal-cult.works/audio/drift/). Back up beta patches before upgrading. Six module IDs have changed.
+
+Read the [changelog](CHANGELOG.md) for new features, fixes and compatibility notes.
+
+The [2.2.0 guide](docs/2.2.0.md) walks through Scenes and Link setup. The [root manifest](plugin.json) lists 93 modules across Audio (17), Video (72) and Link (4), including the three plates. It also sets the package version. Use the commit hash to identify a development build.
+
+- **Scenes** stores and recalls visual settings. Try the [three guided patches](docs/scenes/TUTORIAL.md) to switch pictures from Drift, change Drift banks from Scenes or fade between layers with Blend+. Scenes + 8 and Scenes + 16 add more pads.
+- **Link** works on a private LAN from Rack. For Internet sessions, build and run the [optional desktop bridge](link/internet/README.md) on both computers. It carries control signals over WebRTC or direct TCP. Audio, video and Ableton Link clock sync stay local.
+
+## Opening patches from earlier betas
+
+Install one `SignalCult` package for your Rack platform. The combined plugin ID changes from `SignalCultRack` to `SignalCult`. Model IDs stay the same. Use the examples and manuals from the same build.
+
+An early Video beta also used `SignalCult`. Keep that installation in a separate Rack profile. Rack can match the old ID and model name even when the saved state is incompatible. Do not run the old Video migration tool on new files. There are no aliases or automatic conversions. Open older work in its original environment and rebuild it in a new file with the current modules. Record new takes for offline replay. Older personal patches, presets and takes may require rebuilding. Keep backups and an earlier setup for those projects. Avoid saving patches with missing modules over the originals. The three plates use `Plate4P`, `Plate8P` and `Plate2P`.
+
+## Build
+
+Use the Rack 2.6.6 SDK, a C++20 compiler, GNU Make, Python 3.9+, curl, jq, tar, unzip and zstd. Use MinGW64 on Windows. The Video and Link dependency targets prepare platform libraries. Native Linux builds need the PipeWire, EGL and GBM development headers.
+
+```sh
+git submodule update --init --recursive
+export RACK_DIR=/absolute/path/to/Rack-SDK
+python3 assemble.py check
+make dep
+make -j3 dist
+python3 verify.py dist/*.vcvplugin
+python3 shared/kit/check_licenses.py dist/*.vcvplugin
+```
+
+Local and CI package builds treat compiler warnings in Signal Cult sources and Shared Kit headers as errors. The [compiler rules](shared/kit/mk/compiler-warnings.mk) keep SDK headers on system include paths and track them for incremental builds. The [Video Makefile](video/Makefile) limits exceptions to third-party code. To review warnings from those translation units, run `make -j3 SC_VENDOR_WARNINGS=1 dist` in a fresh build tree. External headers still use system include paths.
+
+The root manifest is required before Make starts. After changing a component manifest, run `python3 assemble.py manifest` and review the diff. Component manifests supply model metadata for development. Build manuals locally as described below. Pass the three resulting example ZIPs to `verify.py` alongside the package to check the actual downloads.
+
+For instrumented Windows tests, run the PowerShell scripts in `video/tests` and `video/tools` with MinGW, MSYS2 Make, cygpath and Python 3.9+ on PATH. The Take Lab, graph and performance targets link the combined plugin with a test-only Video registration unit. Use a fresh test profile for each job. Never package these DLLs.
+
+For a Windows registration check, put the matching Rack installation on PATH and compile the test against the SDK. Run from a MinGW64 shell after building the package.
+
+```sh
+g++ -std=c++17 -I"$RACK_DIR/include" -I"$RACK_DIR/dep/include" tests/registry.cpp -L"$RACK_DIR" -lRack -o build/registry.exe
+build/registry.exe "$(cygpath -aw dist/SignalCult/plugin.dll)" $(jq -r '.modules[].slug' plugin.json | tr -d '\r')
+```
+
+This checks DLL registration only. Before release, load the package in a clean Rack profile, test every example with the required third-party modules, and verify panel rendering, transport, Plate navigation, GLUE labels, GOTO shortcuts, LAN communication and save/reload on the target systems.
+
+## Local manuals
+
+Install Git LFS, Python 3.10+ with Pillow, FFmpeg, a GNU C++20 compiler, Node.js, Playwright and a Chromium browser. From the root run the following locally. Set NODE_PATH for an external Playwright installation. Set BROWSER_EXE to the Chrome or Edge executable when using playwright-core.
+
+~~~sh
+git lfs pull
+python3 tools/local_manuals.py --check
+~~~
+
+Pass one or more names to limit the run, for example `python3 tools/local_manuals.py --check link patchport`. Each product writes its own _site and offline HTML. The shared target builds the landing page. GitHub Actions only tests software. Existing public URLs and historical downloads remain available. No website is published by these commands.
+
+For the [combined local Pages preview and deployment simulation](tools/PAGES.md), run `python tools/pages.py build`, then `python tools/pages.py preview`. Use `python tools/pages.py check` and `python tools/pages.py publish --dry-run` to verify the complete static payload.
+
+## Source and distribution
+
+Use one branch per change, including the shared kit and affected components. Only Ableton Link and its external dependencies need recursive submodule checkout. Build the combined package from this directory. For the independent host follow [Patchport build instructions](patchport/README.md) from patchport/. Keep vX.Y.Z tags for SignalCult and patchport-vX.Y.Z for Patchport. Select releases by product and tag. See [NOTICES.md](NOTICES.md) and [LICENSE](LICENSE).

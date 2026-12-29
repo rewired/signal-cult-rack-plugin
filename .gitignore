@@ -1,0 +1,13 @@
+build/
+dep/
+dist/
+plugin.dll
+plugin.so
+plugin.dylib
+/res/
+/licenses/
+/examples/
+__pycache__/
+.staged.json
+check.dll
+/*/res/brand/Signal-Cult.txt

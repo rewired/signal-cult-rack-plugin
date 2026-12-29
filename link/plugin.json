@@ -1,0 +1,50 @@
+{
+  "slug": "SignalCultLink",
+  "name": "Signal Cult Link",
+  "version": "2.1.0",
+  "license": "GPL-3.0-or-later",
+  "author": "Signal Cult",
+  "sourceUrl": "https://github.com/rewired/signal-cult-rack/tree/main/link",
+  "manualUrl": "https://docs.signal-cult.works/link/",
+  "modules": [
+    {
+      "slug": "Session",
+      "name": "Session",
+      "tags": [
+        "Clock generator"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/link/#session",
+      "description": "Connect encrypted polyphonic sessions and optionally share tempo and transport"
+    },
+    {
+      "slug": "Send",
+      "name": "Send",
+      "tags": [
+        "External"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/link/#send",
+      "description": "Send CV, pitch, gates or triggers with up to 16 voices per input"
+    },
+    {
+      "slug": "Receive",
+      "name": "Receive",
+      "tags": [
+        "External"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/link/#receive",
+      "description": "Route eight polyphonic inputs from remote SEND banks with independent mutes"
+    },
+    {
+      "slug": "Plate",
+      "manualUrl": "https://docs.signal-cult.works/link/#plate",
+      "name": "Plate",
+      "description": "2 HP spacer with a customizable accent line",
+      "tags": [
+        "Blank"
+      ]
+    }
+  ],
+  "brand": "Signal Cult Link",
+  "pluginUrl": "https://github.com/rewired/signal-cult-rack/tree/main/link",
+  "changelogUrl": "https://github.com/rewired/signal-cult-rack/blob/main/link/RELEASE.md"
+}

@@ -1,0 +1,155 @@
+{
+  "slug": "SignalCultAudio",
+  "name": "Signal Cult Audio",
+  "brand": "Signal Cult Audio",
+  "version": "2.1.0",
+  "license": "GPL-3.0-or-later",
+  "author": "Signal Cult",
+  "modules": [
+    {
+      "slug": "Drift",
+      "name": "Drift",
+      "description": "Eight melodic tracks with call and response, chord progressions, scene chains and step editing",
+      "tags": [
+        "Sequencer",
+        "Random",
+        "Polyphonic",
+        "Clock"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/drift/#all"
+    },
+    {
+      "slug": "DriftInPoly",
+      "name": "Drift In Poly",
+      "description": "Eight assignable polyphonic inputs for Drift, one channel per track",
+      "tags": [
+        "Expander",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/drift/#drift-in"
+    },
+    {
+      "slug": "DriftOutPoly",
+      "name": "Drift Out Poly",
+      "description": "Eight assignable polyphonic outputs for Drift, one channel per track",
+      "tags": [
+        "Expander",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/drift/#drift-out"
+    },
+    {
+      "slug": "FilterRite",
+      "name": "Filter Rite",
+      "description": "Polyphonic stereo filter with 81 models, modulation rings and a spectrum analyzer",
+      "tags": [
+        "Filter",
+        "Polyphonic",
+        "Visual"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/filtercult/#tour"
+    },
+    {
+      "slug": "FilterRiteCV",
+      "name": "Filter Rite CV",
+      "description": "8 HP left expander for Filter Rite with four modulation controls and CV, step and reset inputs",
+      "tags": ["Expander", "Controller"],
+      "manualUrl": "https://docs.signal-cult.works/audio/filtercult/#control"
+    },
+    {
+      "slug": "Plate",
+      "manualUrl": "https://docs.signal-cult.works/audio/#plate",
+      "name": "Plate",
+      "description": "4 HP editable row label with row selection and navigation",
+      "tags": [
+        "Blank"
+      ]
+    },
+    {
+      "slug": "Score",
+      "name": "Score",
+      "description": "Polyphonic phrase capture, modular note processing and shared composition control",
+      "tags": [
+        "Polyphonic",
+        "Sequencer",
+        "Utility"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/score/#score"
+    },
+    {
+      "slug": "ScoreIn",
+      "name": "Score In",
+      "description": "Two polyphonic note inputs, eight CV and eight gate inputs for Score",
+      "tags": [
+        "Expander",
+        "Polyphonic",
+        "Utility"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/score/#score-in"
+    },
+    {
+      "slug": "ScoreOut",
+      "name": "Score Out",
+      "description": "Four polyphonic note groups, eight CV outputs and eight triggers for Score",
+      "tags": [
+        "Expander",
+        "Polyphonic",
+        "Utility"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/score/#score-out"
+    },
+    {
+      "slug": "Overchoir",
+      "manualUrl": "https://docs.signal-cult.works/audio/overchoir/#overchoir",
+      "name": "Overchoir",
+      "description": "16-voice stereo oscillator with six materials, partial sharing, velocity-sensitive excitation, dual spectral snapshots and four-second history",
+      "tags": [
+        "Oscillator",
+        "Additive",
+        "Polyphonic",
+        "Stereo"
+      ]
+    },
+    {
+      "slug": "Amp",
+      "name": "AMP",
+      "manualUrl": "https://docs.signal-cult.works/audio/ampcone/#amp",
+      "description": "Mono preamp and power stage with sag, three-band tone controls and optional CONE load feedback",
+      "tags": ["Distortion", "Equalizer", "Effect"]
+    },
+    {
+      "slug": "Cone",
+      "name": "CONE",
+      "manualUrl": "https://docs.signal-cult.works/audio/ampcone/#cone",
+      "description": "Nonlinear mono speaker with motion and heat outputs, standalone or coupled to AMP",
+      "tags": ["Physical modeling", "Distortion", "Effect"]
+    },
+    {
+      "slug": "Rift",
+      "name": "Strange Pact",
+      "description": "Coupled chaos synthesizer with six encounter modes, shared XY memory, Echoes, Harmonic Pact, pitch CV, recall and contact triggers, motion CV, image sampling, stereo audio, video and two masks",
+      "tags": [
+        "Oscillator",
+        "Chaos",
+        "LFO",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/rift/#rift"
+    },
+    {
+      "slug": "Tape",
+      "name": "Tape",
+      "description": "Stereo tape loop recorder with overdub, reverse varispeed, three echo heads and feedback",
+      "tags": [
+        "Delay",
+        "Recording",
+        "Effect"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/tape/#tape"
+    }
+  ],
+  "pluginUrl": "https://github.com/rewired/signal-cult-rack/tree/main/audio",
+  "sourceUrl": "https://github.com/rewired/signal-cult-rack/tree/main/audio",
+  "changelogUrl": "https://github.com/rewired/signal-cult-rack/blob/main/audio/CHANGELOG.md",
+  "manualUrl": "https://docs.signal-cult.works/audio/"
+}

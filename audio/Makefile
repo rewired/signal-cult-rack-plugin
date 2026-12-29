@@ -1,6 +1,6 @@
 SC_KIT_DIR ?= ../shared/kit
 SOURCES += src/plugin.cpp src/drift/plugin.cpp src/score/plugin.cpp src/filtercult/plugin.cpp src/overchoir/plugin.cpp
-SOURCES += src/ampcone/plugin.cpp
+SOURCES += src/ampcone/plugin.cpp src/drums/plugin.cpp
 build/src/ampcone/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 # The combined build registers the same instrument through the video node adapter.
 ifneq ($(PART),audio)

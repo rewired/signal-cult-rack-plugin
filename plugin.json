@@ -187,6 +187,36 @@
       "manualUrl": "https://docs.signal-cult.works/audio/revenant/#revenant"
     },
     {
+      "slug": "Kick",
+      "name": "Kick",
+      "description": "Trigger-driven kick with three machine models and velocity",
+      "tags": [
+        "Drum",
+        "Synth voice"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/drums/#kick"
+    },
+    {
+      "slug": "Snare",
+      "name": "Snare",
+      "description": "Trigger-driven snare with three machine models and velocity",
+      "tags": [
+        "Drum",
+        "Synth voice"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/drums/#snare"
+    },
+    {
+      "slug": "Hats",
+      "name": "Hats",
+      "description": "Trigger-driven hats with three machine models and velocity",
+      "tags": [
+        "Drum",
+        "Synth voice"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/drums/#hats"
+    },
+    {
       "slug": "Dust",
       "name": "Dust",
       "description": "Triggered or free-running stereo microsound voice",

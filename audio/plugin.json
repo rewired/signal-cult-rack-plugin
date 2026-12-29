@@ -156,6 +156,13 @@
         "Effect"
       ],
       "manualUrl": "https://docs.signal-cult.works/audio/tension/#tension"
+    },
+    {
+      "slug": "Revenant",
+      "name": "Revenant",
+      "description": "Stereo granular feedback with eight generations, morphing windows, freeze and external insert",
+      "tags": ["Granular", "Delay", "Effect"],
+      "manualUrl": "https://docs.signal-cult.works/audio/revenant/#revenant"
     }
   ],
   "pluginUrl": "https://github.com/rewired/signal-cult-rack/tree/main/audio",

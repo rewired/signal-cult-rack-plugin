@@ -43,24 +43,11 @@ struct Glass {
         return true;
     }
     void body() {
-        fade(3, 3, 240, 178, 4, color(0x192527), color(0x0b1214));
-        for (int s : {0, 1}) {
-            float x = s ? 227 : 19;
-            for (int y : {18, 165}) {
-                rect(x - 5, y - 5, 10, 10, 5, color(0x826b41));
-                rect(x - 4, y - 4, 8, 8, 4, color(0x080c0e));
-            }
-        }
         for (int n : {0, 1, 3, 6, 7, 8, 9, 10, 13, 15, 16}) {
             float x = 123 + (n - 8) * 9.6f;
-            float dx = (n - 8) * 2.1f;
-            line(x, 130, x + dx, 148, color(0x405045), 1.8f);
-            line(x + dx, 148, x + dx, 164, color(0x405045), 1.8f);
-            rect(x - 3.1f, 126, 6.2f, 11, 2, color(0xba9354));
-            fade(x - 1.6f, 99, 3.2f, 35, .6f, color(0x545c60), color(0xe4ded2));
-            line(x - 1, 123, x - 1, 132, color(0xffffff, 180));
-            fade(x + dx - 2, 153, 4, 10, .5f, color(0xada99c), color(0x5e625d));
-            rect(x + dx - 2, 155, 4, 6, 0, color(0x312c29));
+            fade(x - 1.45f, 105, 2.9f, 40, .65f, color(0x484c50), color(0xada99c));
+            line(x - .8f, 121, x - .8f, 144, color(0xffffff, 155), .55f);
+            line(x + .9f, 121, x + .9f, 144, color(0x161716, 160), .6f);
         }
         rect(10, 43, 226, 79, 6, color(0, 170));
         fade(13, 37, 220, 79, 4, color(0x9b9e99), color(0x40484b));

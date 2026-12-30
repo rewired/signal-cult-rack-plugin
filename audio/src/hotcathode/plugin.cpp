@@ -76,7 +76,7 @@ struct HotCathode : sc::ui::CvBankModule {
             configOutput(GridA + i, side + " grid current (1 V per 10 uA)");
             configOutput(GlowA + i, side + " glow envelope");
         }
-        configOutput(OutL, "Left");
+        configOutput(OutL, "Left / mono");
         configOutput(OutR, "Right");
         configBypass(Left, OutL);
         configBypass(Right, OutR);
@@ -163,15 +163,17 @@ struct Panel : sc::ui::CvBankPanel {
         }
         chrome->addChild(new Card({12, 279}, {108, 69}, Card::Kind::Input, 2));
         for (int i = 0; i < 2; ++i) {
-            float y = sc::ui::rowY(7 - i);
+            float y = sc::ui::rowY(6 + i);
             addInput(createInputCentered<sc::ui::InputPort>({31, y}, m, HotCathode::Left + i));
             chrome->addChild(new sc::ui::Caption({45, y - 8}, {71, 16}, i ? "IN R" : "IN L / MONO", 8.7f));
         }
         chrome->addChild(new Card({378, 47}, {60, 301}, Card::Kind::Output));
         const char* names[] = {"PLATE A", "PLATE B", "GRID A", "GRID B",
-                               "GLOW A",  "GLOW B",  "OUT R",  "OUT L"};
+                               "GLOW A",  "GLOW B",  "OUT R",  "OUT L/MONO"};
         for (int i = 0; i < HotCathode::Outputs; ++i) {
-            float y = sc::ui::rowY(i) + 3.f * (7 - i) / 7;
+            // Preserve the saved jack IDs while displaying left above right.
+            int row = i == HotCathode::OutL ? 6 : i == HotCathode::OutR ? 7 : i;
+            float y = sc::ui::rowY(row) + 3.f * (7 - row) / 7;
             chrome->addChild(new sc::ui::Caption({378, y - 20}, {60, 10}, names[i], 8.f, true));
             addOutput(createOutputCentered<sc::ui::OutputPort>({408, y}, m, i));
         }

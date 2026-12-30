@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased — Revenant and Tension
+## 2.3.0
+
+New modules include Tension, Revenant, Cold Cathode, Cathode Overdrive, Hot Cathode, rotor and gearbox.
 
 Revenant tracks clock intervals in samples and aligns unmodulated divisions to the beat. Frozen long grains support extreme pitch ratios. The source feedback path follows the selected position, scatter and direction. In older patches with ROUTE below 100%, listen to the repeats and readjust POS, SCAT or ROUTE if needed. Dense patches now favor new starts over quiet older echoes. Manual descendants wait outside the active pool and may shorten to fit their parent. Linear remains the default. Cubic and filtered sinc are available in the context menu.
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.3.0
 
 IMAGE, MASK and CHANNEL jacks support analog video. Auto keeps native video on direct connections. Right-click a jack to choose the voltage encoding or decoder. The Video manual includes scope comparisons and timing examples in **Analog video over Rack cables**.
 

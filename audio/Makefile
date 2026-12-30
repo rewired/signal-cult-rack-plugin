@@ -139,6 +139,12 @@ test-tubes:
 	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/basic.cpp -o build/check-basic
 	./build/check-basic
 
+.PHONY: test-tube-distortion
+test-tube-distortion:
+	@mkdir -p build
+	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/distortion.cpp -o build/check-distortion
+	./build/check-distortion
+
 .PHONY: test-hot-cathode
 test-hot-cathode:
 	@mkdir -p build

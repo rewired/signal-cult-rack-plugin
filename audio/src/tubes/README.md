@@ -106,3 +106,55 @@ uses 32-tap linear phase FIRs. Delay dry audio by 15 host samples for MIX.
 The ±12 V output limit is a Rack guard. The two brightness envelopes
 follow simulated plate current with an approximately 18 ms time constant.
 Run `make test-hot-cathode` with the Rack runtime to test the wrapper.
+
+## Distortion diagnostics
+
+Run `make test-tube-distortion` in audio. The standalone bench in
+[distortion.cpp](../../tests/distortion.cpp) exercises one section before
+Rack gain and filtering. It averages 100 coherent cycles of a 1 kHz sine
+after two seconds of settling. THD is the RMS sum of H2 through H20
+relative to H1. Percentages for individual harmonics use each node's own
+fundamental. Output RMS includes H1 through H20. The published Korg plot
+includes noise and gives no precise trim or measurement bandwidth.
+
+At 12 V, 330 kOhm and 0.245 V RMS input, H2 rises from 0.036% at the
+grid to 1.828% at the plate and 2.007% at the output. The dominant
+curvature is in the loaded triode transfer. Direct evaluation bypasses
+only the dense lookup table, retaining the original sparse source data.
+
+| Change from Rack baseline | Gain dB | THD % |
+| --- | ---: | ---: |
+| Baseline, 96 kHz | 13.82 | 2.146 |
+| Direct evaluation | 13.82 | 2.144 |
+| 192 kHz | 13.82 | 2.151 |
+| Limited centered grid slopes | 13.80 | 2.345 |
+| Bias trim 2.0 V | 14.37 | 2.063 |
+| Both changes | 14.31 | 0.933 |
+| Both plus alternative followers | 14.50 | 0.938 |
+
+The alternative uses centered derivatives limited to twice the smaller
+adjacent secant magnitude, zero at extrema, for both current surfaces
+along the grid axis. It preserves the sampled values. The trial followers
+use 0.8 V pinch-off magnitude and 2 mA IDSS. These are exploratory
+parameters. At 5 V with centered slopes and 2.0 V trim, changing only
+the followers reduces THD from 18.52% to 4.26% and raises gain from 6.46
+to 8.76 dB. The original Q2 runs out of headroom near the positive rail.
+At 12 V and 0.775 V RMS input the full trial worsens THD from 10.98%
+to 13.41%. At 30 V and 0.245 V it increases gain from 17.62 to 18.06 dB.
+
+### Independent fixture sensitivity
+
+A 2.5 V unloaded trim gives 2.185 V at the resting grid at 12 V.
+Setting the resting grid itself to 2.5 V requires 3.046 V trim and raises
+THD at 0.5 V input to 18.28%. This interpretation increases the discrepancy.
+
+The trial at the reported 0.5 V input gives 3.58% at 12 V and 1.37% at
+24 V. Halving the drive to 0.25 V gives 1.325 V / 0.96% and 1.846 V /
+0.76%, close to the independent low-level examples above. This changes
+both trim and input conditions. There is no evidence for a 6 dB pad.
+At the independent 5% output landmarks, matching output RMS by bisection
+gives 9.91% at 3.1 V and 6.32% at 6.5 V. A fixed input scaling cannot
+repair the distortion versus output curve. Keep these variants on the
+bench. A further fit should constrain plate and grid current jointly,
+include the low-plate-voltage knee and test held-out output levels and
+load resistances before changing the Rack defaults.

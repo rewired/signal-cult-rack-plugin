@@ -55,6 +55,11 @@ class Nutube6P1 {
     static constexpr Capacitances capacitance{4.3e-12, 9.1e-12, 2.5e-12};
 
     static Currents currents(double plate, double grid) noexcept {
+        return interpolateCurrents(plate, grid, slope);
+    }
+
+    template <class GridSlope>
+    static Currents interpolateCurrents(double plate, double grid, GridSlope gridSlope) noexcept {
         if (!std::isfinite(plate) || !std::isfinite(grid))
             return {};
         double p = std::clamp(plate, 0., 30.);
@@ -73,8 +78,8 @@ class Nutube6P1 {
         };
         auto interpolate = [&](const Family& family) {
             double a = at(family[j]), b = at(family[j + 1]);
-            double m = j ? slope(a - at(family[j - 1]), b - a) : 0.;
-            double n = j < 7 ? slope(b - a, at(family[j + 2]) - b) : 0.;
+            double m = j ? gridSlope(a - at(family[j - 1]), b - a) : 0.;
+            double n = j < 7 ? gridSlope(b - a, at(family[j + 2]) - b) : 0.;
             return cubic(a, b, m, n, g - j) * 1e-6;
         };
         return {interpolate(anodes), interpolate(grids)};

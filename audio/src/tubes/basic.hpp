@@ -31,10 +31,11 @@ struct CurrentTable {
         float p, g;
     };
     Pair table[4 * G + 1][30 * P + 1];
-    CurrentTable() {
+    template <class Law = Nutube6P1>
+    explicit CurrentTable(Law = {}) {
         for (int j = 0; j <= 4 * G; ++j)
             for (int i = 0; i <= 30 * P; ++i) {
-                auto c = Nutube6P1::currents(double(i) / P, double(j) / G);
+                auto c = Law::currents(double(i) / P, double(j) / G);
                 table[j][i] = {float(c.plate), float(c.grid)};
             }
     }
@@ -61,7 +62,8 @@ struct Mounted6P1 : Nutube6P1 {
     static constexpr Capacitances capacitance{4.3e-12 + 4.5e-12 + 5e-12, 9.1e-12 + 10.9e-12, 2.5e-12};
 };
 
-struct BasicCircuit {
+template <class Device>
+struct BufferedStage {
     struct Settings {
         double supply = 12., bias = 2.5, load = 330e3;
     };
@@ -118,8 +120,9 @@ struct BasicCircuit {
     }
 
   private:
-    TriodeStage<Mounted6P1> triode;
+    TriodeStage<Device> triode;
     double c1 = 0, c2 = 0, c3 = 0, output = 0;
     bool ready = false;
 };
+using BasicCircuit = BufferedStage<Mounted6P1>;
 } // namespace tubes

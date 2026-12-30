@@ -13,7 +13,8 @@ build/src/typography.cpp.o: CXXFLAGS += -isystem vendor/SheenBidi/Headers
 build/src/harfbuzz.cpp.o: CXXFLAGS += -O1 -g0 -fno-unsafe-math-optimizations -fvisibility=hidden
 ifdef ARCH_WIN
 build/src/harfbuzz.cpp.o: CXXFLAGS += -Wa,-mbig-obj
-EXTRA_LDFLAGS += -ldwrite
+SOURCES += src/media_tracks_files.cpp
+EXTRA_LDFLAGS += -ldwrite -lcomdlg32
 endif
 ifdef ARCH_MAC
 EXTRA_LDFLAGS += -framework CoreText -framework CoreFoundation

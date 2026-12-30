@@ -1250,6 +1250,7 @@ struct MonitorPanel : Panel, VideoConsumer {
 #include "islands.hpp"
 #include "reaction_diffusion.hpp"
 #include "media_panel.hpp"
+#include "media_tracks_panel.hpp"
 #include "channels.hpp"
 #include "color_source.hpp"
 #include "tone_map.hpp"
@@ -1360,6 +1361,7 @@ void registerVideo(rack::Plugin* plugin) {
 	plugin->addModel(createModel<Relief, ReliefPanel>("Relief"));
 	plugin->addModel(createModel<Islands, IslandsPanel>("Islands"));
 	plugin->addModel(createModel<Media, MediaPanel>("Media"));
+	plugin->addModel(createModel<MediaTracks, MediaTracksPanel>("MediaTracks"));
 	plugin->addModel(createModel<Recorder, RecorderPanel>("Recorder"));
 	plugin->addModel(createModel<ChannelSplit, ChannelSplitPanel>("ChannelSplit"));
 	plugin->addModel(createModel<ChannelJoin, ChannelJoinPanel>("ChannelJoin"));

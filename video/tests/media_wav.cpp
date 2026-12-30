@@ -5,6 +5,7 @@
 #include "media_player.hpp"
 #include "media_playhead.hpp"
 #include "clip_audio.hpp"
+#include "media_track_bank.hpp"
 #include <iostream>
 #include <stdexcept>
 
@@ -60,6 +61,26 @@ int main(int argc, char** argv) {
 		check(sample.right == (channels == 8 ? 5 : channels) * 5.f / 16, "Right");
 		check(audio.read(95999.5 / rate, sample) && std::abs(sample.left) < 1e-6, "Page guard");
 		check(audio.read(96000. / rate, sample) && sample.poly[0] < 0, "Second page");
+	}
+	{
+		TrackBank bank;
+		TrackBank::Paths stems;
+		stems.fill(file.u8string());
+		stems[2] = (file.parent_path() / "missing.wav").u8string();
+		bank.replace(stems);
+		bank.replace({});
+		bank.replace(stems);
+		TrackBank::Peaks last, missing;
+		for (int i = 0; i < 2000 && !last; ++i) {
+			std::this_thread::sleep_for(2ms);
+			std::lock_guard<std::mutex> lock(bank.mutex);
+			last = bank.views.back();
+			missing = bank.views[2];
+		}
+		check(last && last->peaks.front() == .5f && last->peaks.back() == .5f, "Waveform peaks");
+		check(missing && !missing->error.empty() && bank.lanes[2].seconds == 0., "Missing track");
+		check(bank.files() == stems && !bank.loading && bank.length == 96008. / 96000., "Track restore");
+		check(bank.lanes[7].audio.count() == 8, "Multichannel track");
 	}
 	std::filesystem::resize_file(file, 54);
 	std::string error;

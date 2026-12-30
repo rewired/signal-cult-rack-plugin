@@ -3,6 +3,7 @@
 #include "media_player.hpp"
 #include "media_playhead.hpp"
 #include "clip_audio.hpp"
+#include "media_tracks.hpp"
 #include "media_planes.hpp"
 #include "media_upload.hpp"
 
@@ -39,6 +40,12 @@ struct Media : CvModule<2> {
 	double phase = 0., previousProject = -1., lastPosition = -1.;
 	bool primed = false;
 	MediaPlayhead manualHead;
+	TrackTime times[2];
+	std::atomic<double> trackDuration{0.}, clipDuration{0.};
+	bool usingTracks = false;
+	ClipAudio::Sample delayedMix;
+	int64_t mixFrame = -2, mixPeer = -1;
+	unsigned mixRevision = 0;
 
 	void togglePlayback() {
 		if (audioEnded) seekAudio(0.);
@@ -53,11 +60,33 @@ struct Media : CvModule<2> {
 	void processAudio(const ProcessArgs& args) {
 		const bool connected = outputs[LEFT].isConnected() || outputs[RIGHT].isConnected() || outputs[POLY].isConnected();
 		if (connected != needsAudio.load()) needsAudio = connected;
-		if (!connected) { manualHead.reset(); return; }
+		TrackLength tracks;
+		auto* peer = rightExpander.module;
+		if (peer && peer->model && peer->model->plugin == pluginInstance && peer->model->slug == "MediaTracks"
+			&& !peer->isBypassed() && peer->leftExpander.consumerMessage) {
+			const auto& msg = *static_cast<const TrackLength*>(peer->leftExpander.consumerMessage);
+			if (msg.source == peer->id && msg.frame == args.frame - 1) tracks = msg;
+		}
+		auto& time = *static_cast<TrackTime*>(rightExpander.producerMessage);
+		time = {id, args.frame};
+		rightExpander.messageFlipRequested = true;
+		const bool attached = tracks.seconds > 0.;
+		trackDuration.store(tracks.seconds, std::memory_order_relaxed);
+		const double clip = clipDuration.load();
+		const bool stemsOnly = attached && clip <= 0.;
+		if (usingTracks != stemsOnly) {
+			usingTracks = stemsOnly;
+			phase = 0.;
+			primed = false;
+			audioEnded = false;
+			manualHead.reset();
+			lastPosition = -1.;
+		}
+		if (!connected && !attached) { manualHead.reset(); return; }
 		const int channels = audio.count();
-		const double seconds = duration.load();
+		const double seconds = attached ? (stemsOnly ? tracks.seconds : clip) : duration.load();
 		ClipAudio::Sample sample;
-		if (channels && seconds > 0.) {
+		if ((channels || attached) && seconds > 0.) {
 			const auto serial = seekSerial.load();
 			if (previousSeek != serial) {
 				previousSeek = serial;
@@ -103,9 +132,18 @@ struct Media : CvModule<2> {
 			const bool moving = manual || clocked ? position != lastPosition : forced != 0.;
 			lastPosition = position;
 			const double at = std::max(0., position - correction);
+			if (attached) {
+				time.revision = tracks.revision;
+				time.position = position;
+				time.duration = seconds;
+				time.reverse = (span < 0.) != returning;
+				time.loop = audioLoop.load() && !bounce ? start * seconds : -1.;
+				time.audible = playing && moving && span && !audioEnded;
+				primed = true;
+			}
 			if (!primed || (playing && moving && span && !audioEnded)) {
 				ClipAudio::Sample decoded;
-				if (audio.read(at, decoded)) {
+				if (channels && audio.read(at, decoded)) {
 					primed = true;
 					if (playing && moving && span && !audioEnded) sample = decoded;
 				}
@@ -120,6 +158,17 @@ struct Media : CvModule<2> {
 				}
 			}
 		} else if (audioPhase.load() >= 0.) audioPhase = -1.;
+		// Rack delivers transport messages one sample later. Match that delay
+		// on the master's audio jacks while a populated expander is attached.
+		if (attached && connected) {
+			const auto current = sample;
+			sample = mixFrame == args.frame - 1 && mixPeer == tracks.source && mixRevision == tracks.revision
+				? delayedMix : ClipAudio::Sample{};
+			delayedMix = current;
+			mixFrame = args.frame;
+			mixPeer = tracks.source;
+			mixRevision = tracks.revision;
+		}
 		outputs[LEFT].setVoltage(sample.left);
 		outputs[RIGHT].setVoltage(sample.right);
 		outputs[POLY].setChannels(std::max(1, channels));
@@ -129,6 +178,8 @@ struct Media : CvModule<2> {
 
 	Media() {
 		config(PARAMS, INPUTS, OUTPUTS, 0);
+		rightExpander.producerMessage = &times[0];
+		rightExpander.consumerMessage = &times[1];
 		configSwitch(SIZING, 0.f, sizingOptions.size() - 1, 0.f, "Media sizing", sizingOptions);
 		configSwitch(CLOCK_LENGTH, 0.f, clockLengths.size() - 1, 0.f, "Pulses per clip", clockLabels);
 		configSwitch(INTERPOLATION, 0.f, 1.f, 0.f, "Playhead and clock interpolation", interpolationOptions);
@@ -395,7 +446,7 @@ struct MediaPanel : EvaluationPanel<VideoNode, MediaState> {
 		cvRow(media, Media::TRIM_OUT, Media::TRIM_OUT_CV, media ? &media->cv[1] : nullptr, 6, "OUT", 1.f, 110.f, bodyTop, 106.f);
 		transport(media, Media::PLAY_CV, rowY(5), "Play",
 			[media] { if (media) media->togglePlayback(); },
-			[this, media] { return media && (state.video || state.wav) && state.playing && !state.ended && !media->audioEnded; });
+			[this, media] { return media && (state.video || state.wav || media->trackDuration > 0.) && state.playing && !state.ended && !media->audioEnded; });
 		transport(media, Media::LOOP_CV, rowY(6), "Loop",
 			[media] { if (media) media->player.toggleLooping(); }, [this] { return state.looping; });
 		transport(media, Media::RESTART_CV, rowY(7), "Reset",
@@ -489,6 +540,9 @@ struct MediaPanel : EvaluationPanel<VideoNode, MediaState> {
 				if (state.playing)
 					clockPhase = clipPhase(clock - clockOrigin, Media::clockLengths[length], state.pingPong && state.looping);
 			}
+			media->clipDuration = state.seconds;
+			const bool tracks = media->trackDuration.load() > 0.;
+			if (tracks) media->nativeRate = state.frameRate > 0. ? state.frameRate : 30.;
 			const bool want = media->needsAudio && (state.wav || (state.video && state.ffmpeg)) && state.seconds > 0.;
 			if (audioSource && (!media->needsAudio || audioSource != state.timeline || !audioSource->valid)) {
 				media->duration = 0.;
@@ -512,8 +566,9 @@ struct MediaPanel : EvaluationPanel<VideoNode, MediaState> {
 			media->audioLoop = state.looping;
 			media->audioPingPong = state.pingPong;
 			const auto audioStatus = media->audio.status.load();
-			const bool driven = audioSource && (audioStatus == ClipAudio::Status::Ready || audioStatus == ClipAudio::Status::Loading);
-			if (state.wav && driven) state.playhead = media->audioPhase.load();
+			const bool driven = tracks || (audioSource && (audioStatus == ClipAudio::Status::Ready || audioStatus == ClipAudio::Status::Loading));
+			if (tracks && state.path.empty()) state.seconds = media->trackDuration.load();
+			if ((state.wav || tracks) && driven) state.playhead = media->audioPhase.load();
 			if (driven && media->audioEnded) state.ended = true;
 			if (submit || driven != followingAudio) {
 				followingAudio = driven;
@@ -546,6 +601,7 @@ struct MediaPanel : EvaluationPanel<VideoNode, MediaState> {
 		const bool project = format.master >= 0 && state.frame;
 		if (!state.path.empty())
 			line(project ? 109.f : 112.f, system::getFilename(state.path));
+		if (state.path.empty() && state.seconds > 0.) line(132, string::f("Media Tracks  ·  %.3f s", state.seconds));
 		if (state.wav) line(132, string::f("WAV  ·  %.3f s", state.seconds));
 		if (state.frame) {
 			const std::string fps = state.frameRate > 0. ? string::f("  ·  %.2f fps", state.frameRate) : "";

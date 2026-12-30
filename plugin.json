@@ -502,6 +502,16 @@
       ]
     },
     {
+      "slug": "MediaTracks",
+      "manualUrl": "https://docs.signal-cult.works/video/#MediaTracks",
+      "name": "Media Tracks",
+      "description": "Right expander for Media with eight synchronized WAV tracks, waveform previews and separate stereo outputs",
+      "tags": [
+        "Sampler",
+        "Expander"
+      ]
+    },
+    {
       "slug": "Fractal",
       "manualUrl": "https://docs.signal-cult.works/video/#Fractal",
       "name": "Fractal",

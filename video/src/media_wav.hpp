@@ -46,6 +46,7 @@ class MediaWav {
 public:
 	int channels = 0;
 	unsigned rate = 0;
+	uint64_t frameCount() const { return frames; }
 	double seconds() const { return double(frames) / rate; }
 	static bool matches(const std::filesystem::path& path) {
 		auto ext = path.extension().u8string();

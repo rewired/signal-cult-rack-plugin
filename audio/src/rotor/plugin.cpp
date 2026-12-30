@@ -57,6 +57,24 @@ constexpr const char* states[] = {"STOPPED", "FORWARD",    "REVERSE", "COAST",  
 int choice(float v, int high) {
     return std::isfinite(v) ? int(std::clamp(v, 0.f, float(high)) + .5f) : 0;
 }
+// A small fractional-octave table plus a second-order residual avoids
+// exp2 per voice under continuous pitch CV. Build once outside process().
+inline const auto octaveTable = [] {
+    std::array<double, 256> table{};
+    for (int i = 0; i < 256; ++i)
+        table[i] = 261.625565 * std::exp2(i / 256. - 18);
+    return table;
+}();
+inline double pitchHz(double octaves) {
+    // Key +/-12 V, Pitch +/-5 octaves and Fine +/-100 cents.
+    if (!(octaves >= -18 && octaves <= 18))
+        return 261.625565;
+    double steps = (octaves + 18) * 256;
+    int index = int(steps);
+    double x = (steps - index) * (.6931471805599453 / 256);
+    return std::max(.01,
+                    octaveTable[index & 255] * double(uint64_t(1) << (index >> 8)) * (1 + x * (1 + .5 * x)));
+}
 struct Voice {
     double octaves = 100, hz = 0;
     Motor motor;
@@ -248,14 +266,19 @@ struct Rotor : sc::ui::CvBankModule {
                 v.motor.reset(1 + 7919 * c);
             v.run.process(volts(Run, c));
             v.reverse.process(volts(Reverse, c));
-            for (int j = 0; j < used; j++) {
-                int i = poly[j];
-                p[i] = lanes[i][c];
-            }
+            // Dense patches can gather in fixed order without the index table.
+            if (used == controls) {
+                for (int i = 0; i < controls; ++i)
+                    p[i] = lanes[i][c];
+            } else
+                for (int j = 0; j < used; j++) {
+                    int i = poly[j];
+                    p[i] = lanes[i][c];
+                }
             double oct = volts(Key, c) + (p[Pitch] - .5) * 10 + (p[Fine] - .5) / 6;
             if (oct != v.octaves) {
                 v.octaves = oct;
-                v.hz = std::max(.01, 261.625565 * std::exp2(oct));
+                v.hz = pitchHz(oct);
             }
             bool enabled = !gated || v.run.isHigh();
             auto& m = v.motor;

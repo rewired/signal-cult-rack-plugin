@@ -10,6 +10,11 @@ int main() {
     contextSet(&ctx);
     {
         static_assert(MotorType == 30 && Angle == 38 && Scan == 40 && AngleCV == 21 && Key == 14);
+        for (int i = -180000; i <= 180000; ++i) {
+            double octaves = i * .0001;
+            double expected = std::max(.01, 261.625565 * std::exp2(octaves));
+            assert(std::abs(pitchHz(octaves) / expected - 1.) < 4e-9);
+        }
         Rotor m;
         for (auto& o : m.outputs)
             o.channels = 1;

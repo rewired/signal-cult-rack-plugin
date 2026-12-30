@@ -4,6 +4,14 @@
 #include <cmath>
 #include <cstdint>
 
+// Rack builds with GCC or Clang. Keep phase, motion and drive in
+// registers instead of building a captured argument list for each sample.
+#if defined(__GNUC__) || defined(__clang__)
+#define SC_ROTOR_INLINE __attribute__((always_inline))
+#else
+#define SC_ROTOR_INLINE
+#endif
+
 namespace rotor {
 constexpr double tau = 6.283185307179586;
 constexpr double maxRps = 125.;
@@ -352,10 +360,11 @@ struct Motor {
         }
         const unsigned magMask = bit(Mag) | bit(Comm) | bit(Mix);
         const unsigned optMask = bit(Opt) | bit(Mix);
-        magnetic.select(model * 128 + poles, (prior & magMask) != 0, rate.transition);
-        if (optical.select(bars, (prior & optMask) != 0, rate.transition))
+        if (mask & magMask)
+            magnetic.select(model * 128 + poles, (prior & magMask) != 0, rate.transition);
+        if ((mask & optMask) && optical.select(bars, (prior & optMask) != 0, rate.transition))
             activeDisc ^= 1;
-        if (casing.select(model, tail > 0, rate.transition)) {
+        if (needBody && casing.select(model, tail > 0, rate.transition)) {
             oldBody = bodyState;
             bodyState = {};
         }
@@ -435,7 +444,7 @@ struct Motor {
             double relative = shaft - receiver;
             if (relative < 0)
                 relative += 1.;
-            auto read = [&](int index, int count) {
+            auto read = [&](int index, int count) SC_ROTOR_INLINE {
                 auto& d = disc[index];
                 d.prepare(count, gapMm, lastDuty);
                 return d.render(relative, inc, travel, p[Shape], widthChange);
@@ -457,7 +466,7 @@ struct Motor {
             seed ^= seed << 5;
             const double noise = (double(seed) / 2147483648. - 1.) * rate.noiseScale;
             const double k = dt * (800 + 12000 * air);
-            auto sound = [&](Casing& state, int index) {
+            auto sound = [&](Casing& state, int index) SC_ROTOR_INLINE {
                 auto& [shell, bearing, dc, wind, impact] = state;
                 auto design = Design(index);
                 auto& spec = profiles[index];
@@ -522,3 +531,4 @@ struct Motor {
     }
 };
 } // namespace rotor
+#undef SC_ROTOR_INLINE

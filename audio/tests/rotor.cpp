@@ -302,6 +302,34 @@ void optics(int fs) {
     }
     assert(rms / fs > .001);
 }
+// Independent Fourier sum for both the polynomial shortcut and the
+// Nyquist-tapered fallback. Include the extremes of the PWM range.
+void opticalReference(int rate) {
+    Rate r(rate);
+    auto p = normal;
+    p[Shape] = 1;
+    double worst = 0;
+    for (double width : {.05, .25, .5, .75, .95}) {
+        for (int bars : {1, 8, 31, 64}) {
+            Motor m;
+            m.rps = 50;
+
+            for (int j = 0; j < 1024; j++) {
+                m.tick(r, 400, true, p.data(), 8, allAudio, Design::Flux, Operation::Servo, .5, bars, width);
+                double c = 1 / (1 + std::pow(.5 * bars / 160., 2));
+                double expected = 0;
+                for (int k = 1; k <= 8; k++) {
+                    double taper = std::clamp((.48 - k * 50. * bars / rate) * 16., 0., 1.);
+                    expected += 4 * std::pow(c, k * k) / 1.003 * std::sin(.5 * tau * k * width) / k *
+                                std::cos(tau * k * (m.shaft * bars - .25)) * taper;
+                }
+                worst = std::max(worst, std::abs(m.out[Opt] - expected));
+            }
+        }
+    }
+
+    assert(worst < .0002);
+}
 void transitions(int fs) {
     Rate r(fs);
     Motor base;
@@ -335,7 +363,7 @@ void transitions(int fs) {
     auto heavier = base;
     p[Inertia] = 1;
     heavier.tick(r, 440, false, p.data(), 8, allAudio, Design::Flux, Operation::Coast);
-    assert(heavier.rps < a.rps || heavier.rps < base.rps - .001);
+    assert(heavier.rps < base.rps - .001);
     p = normal;
     for (int k = 0; k < 4; k++) {
         auto m = base;
@@ -371,6 +399,7 @@ void transitions(int fs) {
 }
 int main(int argc, char** argv) {
     for (int fs : {44100, 48000, 96000, 192000}) {
+        opticalReference(fs);
         transitions(fs);
         receiverPosition(fs);
         optics(fs);

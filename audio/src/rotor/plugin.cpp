@@ -86,7 +86,13 @@ struct Voice {
     sc::SchmittGate run, reset, reverse;
 };
 static Model *motorModel = nullptr, *gearModel = nullptr;
+// One coherent display voice, in unipolar volts, for a Shader Rite bank.
+struct VisualFrame {
+    int64_t source = -1, frame = -2;
+    float cv[8]{};
+};
 struct GearMessage {
+    bool visual = false;
     int64_t source = -1, frame = -2;
     int turns = 128, cycles = 1;
 };
@@ -249,10 +255,12 @@ struct Rotor : sc::ui::CvBankModule {
         }
         int division = turns(), multiplication = cycles();
         auto* neighbor = rightExpander.module;
+        bool visual = false;
         int packed = 0;
         if (neighbor && neighbor->model == gearModel && !neighbor->isBypassed()) {
             const auto& g = *static_cast<const GearMessage*>(rightExpander.consumerMessage);
             if (g.source == neighbor->id && g.frame == args.frame - 1) {
+                visual = g.visual;
                 division = g.turns;
                 multiplication = g.cycles;
                 packed = (multiplication << 8) | division;
@@ -340,6 +348,15 @@ struct Rotor : sc::ui::CvBankModule {
             v.motor.tick(rate, v.reverse.isHigh() ? -v.hz : v.hz, enabled, p, pickup, mask, type, op,
                          .5f + 4.5f * float(p[Count]), 1 + int(.5f + 63.f * float(p[Count + 1])),
                          .05 + .9 * p[Count + 2], p[Count + 3] - .5, scan, gearRatio);
+            if (visual && c == view) {
+                auto& port = neighbor->leftExpander;
+                auto* out = static_cast<VisualFrame*>(port.producerMessage);
+                *out = {id, args.frame, {float(m.gear * 10), float(5 + .5 * m.out[Rpm]), float(m.out[Energy]),
+                                         m.lastBars * (10.f / 64), float(m.lastDuty * 10),
+                                         float((m.receiver + .5) * 10), float(p[Count] * 10),
+                                         pickup * (10.f / 64)}};
+                port.messageFlipRequested = true;
+            }
             bool capture = v.afterSwitch > 0 && --v.afterSwitch == 0;
             if (c == view && (capture || skip == 63)) {
                 int reason = m.rps == 0 && scan && m.scanning                ? 11
@@ -472,8 +489,18 @@ void plot(NVGcontext* vg, Rotor* m) {
 struct Gearbox : sc::ui::CvBankModule {
     std::atomic<bool> linked{false};
     std::atomic<float> speed{0};
+    VisualFrame visualFrames[2];
+    void displayOutput(const VisualFrame* data) {
+        auto& out = outputs[0];
+        out.setChannels(8);
+        for (int i = 0; i < 8; ++i)
+            out.setVoltage(data ? data->cv[i] : 0.f, i);
+    }
     Gearbox() {
-        config(4, 2, 0, 0);
+        config(4, 2, 1, 0);
+        configOutput(0, "Display voice: phase, RPM, energy, bars, width, IR angle, gap, poles");
+        leftExpander.producerMessage = &visualFrames[0];
+        leftExpander.consumerMessage = &visualFrames[1];
         setDefaultAccent(sc::ProductId::Audio);
         hasSelectableAccent = true;
         for (int i = 0; i < 2; ++i) {
@@ -499,12 +526,19 @@ struct Gearbox : sc::ui::CvBankModule {
     void process(const ProcessArgs& args) override {
         auto* left = leftExpander.module;
         if (!left || left->model != motorModel || left->isBypassed()) {
+            if (outputs[0].isConnected())
+                displayOutput(nullptr);
             linked.store(false, std::memory_order_relaxed);
             return;
         }
         auto& port = left->rightExpander;
         auto* msg = static_cast<GearMessage*>(port.producerMessage);
-        *msg = {id, args.frame, value(0), value(1)};
+        bool visual = outputs[0].isConnected();
+        *msg = {visual, id, args.frame, value(0), value(1)};
+        if (visual) {
+            const auto* data = static_cast<const VisualFrame*>(leftExpander.consumerMessage);
+            displayOutput(data->source == left->id && data->frame == args.frame - 1 ? data : nullptr);
+        }
         port.messageFlipRequested = true;
         linked.store(true, std::memory_order_relaxed);
         if (!(args.frame & 63))
@@ -522,7 +556,7 @@ struct GearPanel : sc::ui::CvBankPanel {
         addPanelScrews(*this, m);
         auto* chrome = addPanelBrand(*this, pluginInstance, "gearbox", 20, 0, true, "SIGNAL CULT AUDIO");
         auto* d = new PassiveDisplay;
-        d->box = {{12, 50}, {126, 181}};
+        d->box = {{12, 50}, {126, 151}};
         d->plot = [m](NVGcontext* vg, math::Vec) {
             bool link = m && m->linked.load() && !m->isBypassed();
             int a = m ? m->value(0) : 128, b = m ? m->value(1) : 1;
@@ -539,11 +573,14 @@ struct GearPanel : sc::ui::CvBankPanel {
             text(18, link ? "ROTOR LINKED" : "ROTOR LEFT", 10, link ? accent : dim);
             text(53, string::f("%d : %d", b, a), 25, accent);
             text(78, "CYCLES / TURNS", 9, dim);
-            text(112, link ? string::f("%.3f Hz", hz) : "-- Hz", 16, nvgRGB(230, 239, 238));
-            text(139, link ? string::f("%.1f / min", std::abs(hz) * 60) : "-- / min", 13, dim);
-            text(165, "PHASE  +  INDEX", 9, dim);
+            text(104, link ? string::f("%.3f Hz", hz) : "-- Hz", 16, nvgRGB(230, 239, 238));
+            text(131, link ? string::f("%.1f / min", std::abs(hz) * 60) : "-- / min", 13, dim);
+
         };
         addChild(d);
+        chrome->addChild(new SectionCard({55, 205}, {83, 33}, SectionCard::Kind::Output));
+        chrome->addChild(new Caption({60, 215.5f}, {41, 12}, "VIS", 9, true));
+        addOutput(createOutputCentered<OutputPort>({120, 221.5f}, m, 0));
         chrome->addChild(new SectionCard({12, 242}, {126, 96}, SectionCard::Kind::Cv, 2));
         for (int i = 0; i < 2; ++i) {
             float y = 266 + i * 48;

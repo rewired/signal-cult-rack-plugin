@@ -109,6 +109,33 @@ int main() {
         run(1); // stale message
         assert(m.gearRatio == 1.5);
         send();
+        box.outputs[0].channels = 1;
+        m.inputs[Key].channels = 2;
+        m.inputs[BarsCV].channels = 2;
+        m.inputs[BarsCV].setVoltage(10, 1);
+        m.params[BarsDepth].setValue(1);
+        m.params[Monitor].setValue(1);
+        m.params[Bars].setValue(2);
+        m.params[Angle].setValue(-90);
+        m.params[AngleDepth].setValue(0);
+        m.params[Gap].setValue(5);
+        m.params[GapDepth].setValue(0);
+        m.params[Width].setValue(33);
+        m.params[WidthDepth].setValue(0);
+        send();
+        assert(box.leftExpander.messageFlipRequested);
+        auto& v = m.voices[1].motor;
+        float expected[] = {float(v.gear * 10), float(5 + v.out[Rpm] * .5), float(v.out[Energy]), 10.f,
+                            3.3f, 2.5f, 10.f, m.poles() * (10.f / 64)};
+        std::swap(box.leftExpander.producerMessage, box.leftExpander.consumerMessage);
+        box.process({48000, 1.f / 48000, frame});
+        assert(box.outputs[0].channels == 8);
+        for (int i = 0; i < 8; ++i)
+            assert(std::abs(box.outputs[0].getVoltage(i) - expected[i]) < 1e-4);
+        box.leftExpander.module = nullptr;
+        box.process({48000, 1.f / 48000, frame + 1});
+        for (int i = 0; i < 8; ++i)
+            assert(box.outputs[0].getVoltage(i) == 0);
         m.rightExpander.module = nullptr;
         run(1);
         assert(m.gearRatio == 1.5 && m.ratioLabel() == "3:2");

@@ -1,5 +1,7 @@
 SC_KIT_DIR ?= ../shared/kit
 SOURCES += src/plugin.cpp src/drift/plugin.cpp src/score/plugin.cpp src/filtercult/plugin.cpp src/overchoir/plugin.cpp
+SOURCES += src/rotor/plugin.cpp
+build/src/rotor/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 SOURCES += src/nixie/plugin.cpp
 build/src/nixie/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 SOURCES += src/ampcone/plugin.cpp

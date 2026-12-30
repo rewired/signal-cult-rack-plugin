@@ -207,6 +207,17 @@
       "manualUrl": "https://docs.signal-cult.works/audio/nixie/#overdrive"
     },
     {
+      "slug": "Rotor",
+      "name": "rotor",
+      "description": "Electromechanical oscillator with six motor designs, Servo, Free and Coast modes, bearing noise and shaft motion",
+      "tags": [
+        "Oscillator",
+        "Noise",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
       "slug": "Dust",
       "name": "Dust",
       "description": "Triggered or free-running stereo microsound voice",

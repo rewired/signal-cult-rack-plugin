@@ -1,0 +1,504 @@
+#include "../shared/plugin.hpp"
+#include <sc/ui.hpp>
+#include <sc/passive_display.hpp>
+#include "motor.hpp"
+#include <limits>
+
+namespace rotor {
+using namespace rack;
+constexpr const char* labels[] = {"PITCH", "FINE",   "TORQUE", "INERTIA", "DRAG",  "LOAD",  "BRAKE",
+                                  "SERVO", "WOBBLE", "WEAR",   "FLUX",    "SHAPE", "BLEND", "BODY"};
+constexpr const char* names[] = {"Pitch",
+                                 "Fine tune",
+                                 "Motor torque",
+                                 "Flywheel inertia",
+                                 "Bearing friction",
+                                 "Shaft load",
+                                 "Brake force",
+                                 "Speed regulation",
+                                 "Imbalance",
+                                 "Bearing wear",
+                                 "Magnetic harmonics",
+                                 "Optical harmonics",
+                                 "Magnetic to optical",
+                                 "Motor noise in mix"};
+constexpr const char* taps[] = {"MAG", "OPT", "COMM", "BODY", "OUT", "RPM", "PHASE", "ENERGY", "INDEX"};
+constexpr const char* tip[] = {"Magnetic pickup",
+                               "Optical disc",
+                               "Commutator",
+                               "Motor noise only",
+                               "Pickup mix and motor noise",
+                               "Speed (750 RPM/V)",
+                               "Shaft angle / 128",
+                               "Kinetic energy",
+                               "One pulse per 128 turns"};
+constexpr float initial[] = {-1, 0, 66, 54, 9, 0, 0, 38, 12, 24, 46, 62, 18, 38};
+enum Jack { Key = Count, Run, Reset, Reverse, GapCV, BarsCV, WidthCV, AngleCV };
+constexpr const char* jack[] = {"V/OCT", "RUN", "RST", "REV"};
+enum {
+    Poles = 2 * Count,
+    Monitor,
+    MotorType,
+    DriveMode,
+    Gap,
+    GapDepth,
+    Bars,
+    BarsDepth,
+    Width,
+    WidthDepth,
+    Angle,
+    AngleDepth,
+    Params
+};
+constexpr const char* modes[] = {"SERVO", "FREE", "COAST"};
+constexpr const char* states[] = {"STOPPED", "FORWARD",   "REVERSE", "COAST",
+                                  "STALL",   "RPM LIMIT", "BRAKING", "SOFT LIMIT"};
+int choice(float v, int high) {
+    return std::isfinite(v) ? int(std::clamp(v, 0.f, float(high)) + .5f) : 0;
+}
+struct Voice {
+    double octaves = 100, hz = 0;
+    Motor motor;
+    sc::SchmittGate run, reset, reverse;
+};
+struct Rotor : sc::ui::CvBankModule {
+    Voice voices[16];
+    std::atomic<float> speed{0}, angle{0}, energy{0};
+    std::atomic<int> state{0}, active{1}, viewed{0};
+    Rate rate;
+    float sampleRate = 48000;
+    std::atomic<float> shownReceiver{0};
+    std::atomic<float> shownDuty{.5f};
+    std::atomic<int> shownBars{8};
+    int channels = 0, skip = 0;
+    int poles() { return 2 << choice(params[Poles].getValue(), 5); }
+    static float range(int i) { return i == Pitch ? 5 : 100; }
+    static float low(int i) { return i <= Fine ? -range(i) : 0; }
+    Design design() { return static_cast<Design>(choice(params[MotorType].getValue(), designCount - 1)); }
+    Operation operation() { return static_cast<Operation>(choice(params[DriveMode].getValue(), 2)); }
+    Rotor() {
+        config(Params, AngleCV + 1, Taps, 0);
+        configParam(Angle, -180, 180, 0, "IR receiver angle", " deg");
+        configInput(AngleCV, "IR receiver angle CV");
+        configParam(AngleDepth, -1, 1, 0, "IR angle influence", "%", 0, 100);
+        configParam(Width, 5, 95, 50, "Optical pulse width", "%");
+        configInput(WidthCV, "Optical pulse width CV");
+        configParam(WidthDepth, -1, 1, 0, "Optical width influence", "%", 0, 100);
+        configParam(Gap, .5f, 5.f, 2.f, "IR receiver gap", " mm");
+        configParam(Bars, 1, 64, 8, "Optical bars")->snapEnabled = true;
+        configInput(GapCV, "IR receiver gap CV");
+        configInput(BarsCV, "Optical bars CV");
+        configParam(GapDepth, -1, 1, 0, "IR gap influence", "%", 0, 100);
+        configParam(BarsDepth, -1, 1, 0, "Optical bars influence", "%", 0, 100);
+        configSwitch(Poles, 0, 5, 2, "Pickup periods per shaft turn", {"2", "4", "8", "16", "32", "64"});
+        configParam(Monitor, 0, 15, 0, "Display voice", "", 0, 1, 1)->snapEnabled = true;
+        getParamQuantity(Monitor)->randomizeEnabled = false;
+        std::vector<std::string> designs;
+        for (auto& profile : profiles)
+            designs.emplace_back(profile.name);
+        configSwitch(MotorType, 0, designCount - 1, 0, "Motor design", designs);
+        configSwitch(DriveMode, 0, 2, 0, "Operating mode", {modes[0], modes[1], modes[2]});
+        setDefaultAccent(sc::ProductId::Audio);
+        hasSelectableAccent = true;
+        for (int i = 0; i < Count; i++) {
+            configParam(i, low(i), range(i), initial[i], names[i],
+                        i == Pitch  ? " oct"
+                        : i == Fine ? " ct"
+                                    : "%");
+            configParam(Count + i, -1, 1, 0, std::string(names[i]) + " influence", "%", 0, 100);
+            configInput(i, std::string(names[i]) + " CV");
+        }
+        for (int i = 0; i < 4; i++)
+            configInput(Key + i, jack[i]);
+        for (int i = 0; i < Taps; i++)
+            configOutput(i, tip[i]);
+    }
+    float volts(int i, int c) {
+        float v = inputs[i].getPolyVoltage(c);
+        return std::isfinite(v) ? std::clamp(v, -12.f, 12.f) : 0.f;
+    }
+    float base(int i) { return (params[i].getValue() - low(i)) / (range(i) - low(i)); }
+    auto mod(int i, int c) {
+        return sc::ui::evaluateCvModulation(base(i), params[Count + i].getValue(), volts(i, c), -10, 10,
+                                            false);
+    }
+    float sensorNorm(int param) {
+        if (param == Angle)
+            return .5f + params[Angle].getValue() / 360.f;
+        if (param == Width)
+            return (params[Width].getValue() - 5.f) / 90.f;
+        return param == Gap ? (params[Gap].getValue() - .5f) / 4.5f : (params[Bars].getValue() - 1) / 63.f;
+    }
+    static float receiverNorm(float base, float depth, float voltage) {
+        float v = base + depth * (std::clamp(voltage, -10.f, 10.f) * .1f);
+        return v < 0 ? v + 1 : v > 1 ? v - 1 : v;
+    }
+    auto sensorMod(int param, int c) {
+        auto r = sc::ui::evaluateCvModulation(sensorNorm(param), params[param + 1].getValue(),
+                                              volts(GapCV + (param - Gap) / 2, c), -10, 10, false);
+        if (param == Angle) {
+            float depth = params[AngleDepth].getValue();
+            float base = sensorNorm(Angle);
+            r.liveNorm = receiverNorm(base, depth, volts(AngleCV, c));
+            if (base < std::abs(depth) || base + std::abs(depth) > 1) {
+                r.spanLow = 0;
+                r.spanHigh = 1;
+            }
+        }
+        if (param == Bars)
+            r.liveNorm = std::round(r.liveNorm * 63.f) / 63.f;
+        return r;
+    }
+    void onReset(const ResetEvent& e) override {
+        Module::onReset(e);
+        channels = 0;
+    }
+    void process(const ProcessArgs& args) override {
+        if (args.sampleRate != sampleRate) {
+            sampleRate = args.sampleRate;
+            rate = Rate(sampleRate);
+        }
+        int n = std::max({1, inputs[Key].getChannels(), inputs[Run].getChannels()});
+        for (int c = channels; c < n; c++) {
+            voices[c] = Voice{};
+            voices[c].motor.seed = 1 + 7919 * c;
+        }
+        channels = n;
+        unsigned mask = 0;
+        for (int i = 0; i < Taps; i++) {
+            outputs[i].setChannels(n);
+            if (i < Rpm && outputs[i].isConnected())
+                mask |= bit(i);
+        }
+        const int pickup = poles();
+        auto type = design();
+        auto op = operation();
+        const bool gated = inputs[Run].isConnected();
+        // Process the optical controls in the same four-voice batches as the motor CVs.
+        constexpr int controls = Count + 4;
+        double p[controls];
+        float lanes[controls][16];
+        int poly[controls], used = 0;
+        // Match evaluateCvModulation's bipolar +/-10 V mapping. Rack clears
+        // unused channels and the final vector never extends past lane 15.
+        using V = simd::float_4;
+        for (int i = 0; i < controls; i++) {
+            const int port = i < Count ? i : GapCV + (i - Count);
+            const int influence = i < Count ? Count + i : GapDepth + 2 * (i - Count);
+            const float norm = i < Count ? base(i) : sensorNorm(Gap + 2 * (i - Count));
+            p[i] = norm;
+            if (!inputs[port].isConnected())
+                continue;
+            const float depth = params[influence].getValue();
+            if (depth == 0)
+                continue;
+            if (inputs[port].isMonophonic() || n == 1) {
+                p[i] =
+                    port == AngleCV
+                        ? receiverNorm(norm, depth, volts(port, 0))
+                        : sc::ui::evaluateCvModulation(norm, depth, volts(port, 0), -10, 10, false).liveNorm;
+                continue;
+            }
+            poly[used++] = i;
+            for (int j = 0; j < n; j += 4) {
+                V v = inputs[port].getVoltageSimd<V>(j);
+                v = simd::ifelse(simd::fabs(v) <= V(std::numeric_limits<float>::max()), v, V(0.f));
+                V normalized = simd::clamp(v, -10.f, 10.f) * .1f;
+                V value = V(norm) + normalized * depth;
+                if (port == AngleCV)
+                    value = simd::ifelse(value < V(0.f), value + 1.f,
+                                         simd::ifelse(value > V(1.f), value - 1.f, value));
+                else
+                    value = simd::clamp(value);
+                value.store(lanes[i] + j);
+            }
+        }
+        for (int c = 0; c < n; c++) {
+            auto& v = voices[c];
+            if (v.reset.process(volts(Reset, c)))
+                v.motor.reset(1 + 7919 * c);
+            v.run.process(volts(Run, c));
+            v.reverse.process(volts(Reverse, c));
+            for (int j = 0; j < used; j++) {
+                int i = poly[j];
+                p[i] = lanes[i][c];
+            }
+            double oct = volts(Key, c) + (p[Pitch] - .5) * 10 + (p[Fine] - .5) / 6;
+            if (oct != v.octaves) {
+                v.octaves = oct;
+                v.hz = std::max(.01, 261.625565 * std::exp2(oct));
+            }
+            v.motor.tick(rate, v.reverse.isHigh() ? -v.hz : v.hz, !gated || v.run.isHigh(), p, pickup, mask,
+                         type, op, .5f + 4.5f * float(p[Count]), 1 + int(.5f + 63.f * float(p[Count + 1])),
+                         .05 + .9 * p[Count + 2], p[Count + 3] - .5);
+            for (int i = 0; i < Taps; i++)
+                outputs[i].setVoltage(v.motor.out[i], c);
+        }
+        if (++skip >= 64) {
+            skip = 0;
+            int c = std::min(n - 1, choice(params[Monitor].getValue(), 15));
+            const auto& m = voices[c].motor;
+            shownReceiver.store(m.receiver, std::memory_order_relaxed);
+            shownDuty.store(m.lastDuty, std::memory_order_relaxed);
+            shownBars.store(m.lastBars, std::memory_order_relaxed);
+            speed.store(m.rps, std::memory_order_relaxed);
+            angle.store(m.gear * tau, std::memory_order_relaxed);
+            energy.store(m.out[Energy], std::memory_order_relaxed);
+            active.store(n, std::memory_order_relaxed);
+            viewed.store(c, std::memory_order_relaxed);
+            state.store(m.stall                                         ? 4
+                        : m.rps == 0                                    ? 0
+                        : gated && !voices[c].run.isHigh()              ? (op == Operation::Servo ? 6 : 3)
+                        : m.limited                                     ? 5
+                        : mod(Brake, c).liveNorm > .001                 ? 6
+                        : (mask & bit(Mix)) && std::abs(m.out[Mix]) > 7 ? 7
+                        : m.rps < 0                                     ? 2
+                                                                        : 1,
+                        std::memory_order_relaxed);
+        }
+    }
+};
+
+void plot(NVGcontext* vg, Rotor* m) {
+    float f = m ? m->speed.load() : 130.81f / 8;
+    float a = m ? m->angle.load() : .42f;
+    float e = m ? m->energy.load() : 4.f;
+    auto accent = sc::displayAccent(m ? m->getAccentSpec() : sc::productAccent(sc::ProductId::Audio));
+    auto ink = nvgRGB(230, 239, 238), dim = nvgRGB(153, 172, 174), grid = nvgRGB(51, 72, 76);
+    auto text = [&](float y, std::string s, float size, NVGcolor col, float x = 57) {
+        nvgFontFaceId(vg, APP->window->uiFont->handle);
+        nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+        nvgFontSize(vg, size);
+        nvgFillColor(vg, col);
+        nvgText(vg, x, y, s.c_str(), nullptr);
+    };
+    int bars = m ? m->shownBars.load() : 8;
+    float duty = m ? m->shownDuty.load() : .5f;
+    float receiver = m ? m->shownReceiver.load() : 0;
+    text(14, string::f("%d BARS", bars), 9, dim, 89);
+    text(28, string::f("%.1f%%", 100 * duty), 9, ink, 89);
+    text(45, "IR", 9, dim, 89);
+    text(58, string::f("%.1f°", 360 * receiver), 9, accent, 89);
+    nvgSave(vg);
+    nvgTranslate(vg, 35, 36);
+    nvgScale(vg, .65f, .65f);
+    auto ring = [&](float r, NVGcolor color, float w) {
+        nvgBeginPath(vg);
+        nvgCircle(vg, 0, 0, r);
+        nvgStrokeColor(vg, color);
+        nvgStrokeWidth(vg, w);
+        nvgStroke(vg);
+    };
+    ring(43, grid, 1);
+    ring(32, grid, 2);
+    ring(11, dim, 1);
+    for (int i = 0; i < 32; i++) {
+        nvgBeginPath(vg);
+        nvgRect(vg, -1, -47, 2, i % 4 ? 3 : 6);
+        nvgFillColor(vg, i % 4 ? grid : dim);
+        nvgFill(vg);
+        nvgRotate(vg, tau / 32);
+    }
+    nvgSave(vg);
+    nvgRotate(vg, a);
+    float halfSpan = .5f * tau * duty / bars;
+    for (int i = 0; i < bars; i++) {
+        nvgBeginPath(vg);
+        nvgArc(vg, 0, 0, 31, -tau * .25f - halfSpan, -tau * .25f + halfSpan, NVG_CW);
+        nvgArc(vg, 0, 0, 15, -tau * .25f + halfSpan, -tau * .25f - halfSpan, NVG_CCW);
+        nvgClosePath(vg);
+        nvgFillColor(vg, i ? dim : accent);
+        nvgFill(vg);
+        nvgRotate(vg, tau / bars);
+    }
+    nvgBeginPath(vg);
+    nvgCircle(vg, 0, -36, 3);
+    nvgFillColor(vg, accent);
+    nvgFill(vg);
+    nvgRestore(vg);
+    ring(5, accent, 2);
+    nvgRotate(vg, receiver * tau);
+    nvgBeginPath(vg);
+    nvgMoveTo(vg, -6, -49);
+    nvgLineTo(vg, 6, -49);
+    nvgLineTo(vg, 0, -38);
+    nvgClosePath(vg);
+    nvgFillColor(vg, accent);
+    nvgFill(vg);
+    nvgRestore(vg);
+    text(75, string::f("%.0f RPM", f * 60), 13, ink);
+    text(89, string::f("M %.0f   O %.0f", std::abs(f) * (m ? m->poles() : 8), std::abs(f) * bars), 9, accent);
+    text(102, states[m ? m->state.load() : 1], 10, dim);
+    text(113, "ENERGY", 8, dim, 24);
+    for (int i = 0; i < 16; i++) {
+        nvgBeginPath(vg);
+        nvgRect(vg, 46 + i * 4, 110, 3, 6);
+        nvgFillColor(vg, i < e * 1.6f ? accent : grid);
+        nvgFill(vg);
+    }
+}
+
+struct Panel : sc::ui::CvBankPanel {
+    Panel(Rotor* m) {
+        using namespace sc::ui;
+        setModule(m);
+        setPanel(createPanel(asset::plugin(pluginInstance, "res/Rotor.svg"),
+                             asset::plugin(pluginInstance, "res/Rotor-dark.svg")));
+        addPanelScrews(*this, m);
+        auto* chrome = addPanelBrand(*this, pluginInstance, "rotor", 20, 0, true, "SIGNAL CULT AUDIO");
+        using K = SectionCard::Kind;
+        auto label = [&](float x, float y, const char* s, bool inv = false) {
+            chrome->addChild(new Caption({x - 25, y - 6}, {50, 12}, s, 8.5, inv));
+        };
+        for (int j = 0; j < 2; j++) {
+            float x = 12 + 120 * j;
+            chrome->addChild(new SectionCard({x, 50}, {114, 256}, K::Cv, 8));
+            chrome->addChild(new SectionCard({x, 308}, {114, 32}, K::Input));
+        }
+        for (int i = 0; i < Count; i++) {
+            float x = 28 + 120 * (i / 7), y = rowY(i % 7, PanelGrid::Compact);
+            auto* port = createInputCentered<InputPort>({x, y}, m, i);
+            addInput(port);
+            auto pair = addCvKnobPair(
+                *this, {x + 82, y}, m, i, Count + i,
+                [m, i] {
+                    CvKnobVisualState s;
+                    if (m) {
+                        auto r = m->mod(i, m->viewed.load());
+                        s.baseNorm = m->base(i);
+                        s.liveNorm = r.liveNorm;
+                        s.spanLow = r.spanLow;
+                        s.spanHigh = r.spanHigh;
+                        s.cvConnected = m->inputs[i].isConnected();
+                    }
+                    return s;
+                },
+                [m]() -> const sc::AccentSpec& {
+                    return m ? m->getAccentSpec() : sc::productAccent(sc::ProductId::Audio);
+                });
+            registerCvRow(port, x + 82, pair);
+            label(x + 41, y, labels[i]);
+        }
+        chrome->addChild(new SectionCard({252, 276}, {114, 64}, K::Cv, 2));
+        for (int param : {Gap, Bars, Width, Angle}) {
+            int input = GapCV + (param - Gap) / 2;
+            float x = param >= Width ? 268 : 28 + 60 * (param - Gap), y = param == Width   ? 292
+                                                                          : param == Angle ? 324
+                                                                                           : 290;
+            auto* port = createInputCentered<InputPort>({x, y}, m, input);
+            addInput(port);
+            auto pair = addCvKnobPair(
+                *this, {x + 82, y}, m, param, param + 1,
+                [m, param, input] {
+                    CvKnobVisualState s;
+                    if (m) {
+                        auto r = m->sensorMod(param, m->viewed.load());
+                        s.baseNorm = m->sensorNorm(param);
+                        s.liveNorm = r.liveNorm;
+                        s.spanLow = r.spanLow;
+                        s.spanHigh = r.spanHigh;
+                        s.cvConnected = m->inputs[input].isConnected();
+                    }
+                    return s;
+                },
+                [m]() -> const sc::AccentSpec& {
+                    return m ? m->getAccentSpec() : sc::productAccent(sc::ProductId::Audio);
+                });
+            registerCvRow(port, x + 82, pair);
+            label(x + 41, y,
+                  param == Gap     ? "GAP"
+                  : param == Bars  ? "BARS"
+                  : param == Width ? "WIDTH"
+                                   : "ANGLE");
+        }
+        for (int i = 0; i < 4; i++) {
+            float x = 28 + 120 * (i / 2) + 56 * (i % 2), y = 324;
+            addInput(createInputCentered<InputPort>({x, y}, m, Key + i));
+            label(x + 28, y, jack[i]);
+        }
+        chrome->addChild(new SectionCard({372, 50}, {66, 160}, K::Output));
+        chrome->addChild(new SectionCard({372, 212}, {66, 128}, K::Output));
+        for (int i = 0; i < Taps; i++) {
+            float y = rowY(i, PanelGrid::Compact) + (i >= 5 ? 2 : 0);
+            addOutput(createOutputCentered<OutputPort>({423, y}, m, i));
+            label(391, y, taps[i], true);
+        }
+        auto* d = new PassiveDisplay;
+        d->box = {{252, 50}, {114, 121}};
+        d->plot = [m](NVGcontext* vg, math::Vec) { plot(vg, m); };
+        addChild(d);
+        int y = 176;
+        for (int param : {MotorType, DriveMode, Poles, Monitor}) {
+            auto* field = new PanelActionButton;
+            field->box = {{252, float(y)}, {114, 21}};
+            y += 25;
+            field->chevron = {pluginInstance, "expand_more"};
+            field->accent = [m] {
+                return sc::panelAccent(m ? m->getAccentSpec() : sc::productAccent(sc::ProductId::Audio));
+            };
+            field->value = [m, param] {
+                if (param == MotorType)
+                    return std::string(profiles[m ? int(m->design()) : 0].name);
+                if (param == DriveMode)
+                    return std::string(modes[m ? int(m->operation()) : 0]);
+                if (param == Poles)
+                    return string::f("POLES   %d", m ? m->poles() : 8);
+                return string::f("VOICE   %d / %d", m ? 1 + m->viewed.load() : 1, m ? m->active.load() : 1);
+            };
+            field->hint = [param] {
+                if (param == MotorType)
+                    return "Motor design and mechanical response";
+                if (param == DriveMode)
+                    return "Servo brakes, Free uses voltage, Coast lets the shaft run down";
+                return param == Poles ? "Pickup periods per turn. Maximum speed 7500 RPM"
+                                      : "Voice shown on the display and CV rings";
+            };
+            field->activate = [m, param] {
+                if (!m)
+                    return;
+                auto* menu = createMenu();
+                menu->addChild(createMenuLabel(m->getParamQuantity(param)->name));
+                int count =
+                    param == Monitor ? m->active.load() : int(m->getParamQuantity(param)->maxValue) + 1;
+                for (int i = 0; i < count; i++) {
+                    std::string label = param == MotorType   ? profiles[i].name
+                                        : param == DriveMode ? modes[i]
+                                        : param == Poles     ? string::f("%d   (%d Hz max)", 2 << i, 250 << i)
+                                                             : string::f("Voice %d", i + 1);
+                    menu->addChild(createCheckMenuItem(
+                        label, "",
+                        [id = m->id, param, i] {
+                            auto* r = sc::findModule<Rotor>(id);
+                            return r && (param == Monitor ? r->viewed.load()
+                                                          : choice(r->params[param].getValue(), 5)) == i;
+                        },
+                        [id = m->id, param, i] {
+                            auto* r = sc::findModule<Rotor>(id);
+                            if (!r)
+                                return;
+                            auto* q = r->getParamQuantity(param);
+                            if (q->getValue() == i)
+                                return;
+                            auto* action = new history::ParamChange;
+                            action->name = "set " + q->name;
+                            action->moduleId = id;
+                            action->paramId = param;
+                            action->oldValue = q->getValue();
+                            action->newValue = i;
+                            q->setValue(float(i));
+                            APP->history->push(action);
+                        }));
+                }
+            };
+            addChild(field);
+        }
+    }
+    void appendContextMenu(ui::Menu* menu) override {
+        CvBankPanel::appendContextMenu(menu);
+        sc::addAccentMenu(menu, static_cast<Rotor*>(module));
+    }
+};
+} // namespace rotor
+void registerRotor(rack::Plugin* p) {
+    p->addModel(rack::createModel<rotor::Rotor, rotor::Panel>("Rotor"));
+}

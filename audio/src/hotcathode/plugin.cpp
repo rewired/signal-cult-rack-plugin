@@ -1,5 +1,5 @@
 #include "../shared/plugin.hpp"
-#include "../tubes/basic.hpp"
+#include "../tubes/calibrated.hpp"
 #include <sc/ui.hpp>
 #include <sc/passive_display.hpp>
 #include "glass.hpp"
@@ -8,13 +8,14 @@ namespace hot {
 using namespace rack;
 enum Control { Drive, Bias, Load, Supply, Level, Mix, Count };
 static constexpr const char* labels[] = {"Drive", "Bias", "Load", "Supply", "Level", "Mix"};
-static constexpr float defaults[] = {1.f / 6, 2.5f / 3.3f, 1, .28f, .5f, 1};
+static constexpr float defaults[] = {1.f / 6, float(tubes::Fitted6P1::trim / 3.3), 1, .28f, .5f, 1};
 static constexpr float range[] = {6, 3.3f, 230, 25, 2, 100};
 static constexpr float offset[] = {0, 0, 100, 5, 0, 0};
 static constexpr const char* units[] = {"x", " V", " kOhm", " V", "x", "%"};
 
 struct Channel {
-    tubes::BasicCircuit circuit;
+    tubes::BasicCircuit reference;
+    tubes::CalibratedCircuit fitted;
     dsp::Upsampler<2, 16> up;
     dsp::Decimator<2, 16> down;
     // 32-tap linear phase FIRs, read on the second oversample.
@@ -22,18 +23,20 @@ struct Channel {
     int head = 0;
     float dc = 0, light = 0;
     void reset() {
-        circuit = {};
+        reference = {};
+        fitted = {};
         up.reset();
         down.reset();
         std::fill_n(delay, 15, 0.f);
         head = 0;
         dc = light = 0;
     }
-    float tick(float x, const float* v, float rate, tubes::OperatingPoint& pt) {
+    template <class Stage>
+    float tick(Stage& circuit, float x, const float* v, float rate, tubes::OperatingPoint& pt) {
         float dry = delay[head];
         delay[head] = x;
         head = (head + 1) % 15;
-        tubes::BasicCircuit::Settings s{5. + 25. * v[Supply], 3.3 * v[Bias], 100e3 + 230e3 * v[Load]};
+        typename Stage::Settings s{5. + 25. * v[Supply], 3.3 * v[Bias], 100e3 + 230e3 * v[Load]};
         float block[2];
         up.process(x, block);
         for (float& z : block) {
@@ -53,13 +56,16 @@ struct Channel {
 struct HotCathode : sc::ui::CvBankModule {
     enum { Left = Count, Right };
     enum { PlateA, PlateB, GridA, GridB, GlowA, GlowB, OutR, OutL, Outputs };
+    enum { ModelSelect = 2 * Count };
+    bool original = false;
     Channel channels[2];
     float smoothed[Count]{};
     std::atomic<float> live[Count], microamps[2];
     int frame = 0;
     bool started = false;
     HotCathode() {
-        config(2 * Count, Count + 2, Outputs, 0);
+        config(ModelSelect + 1, Count + 2, Outputs, 0);
+        configSwitch(ModelSelect, 0, 1, 1, "Circuit", {"A - Original", "B - Calibrated"});
         setDefaultAccent(sc::ProductId::Audio);
         for (int i = 0; i < Count; i++) {
             live[i] = defaults[i];
@@ -99,6 +105,11 @@ struct HotCathode : sc::ui::CvBankModule {
         clear();
     }
     void process(const ProcessArgs& args) override {
+        bool selectA = params[ModelSelect].getValue() < .5f;
+        if (selectA != original) {
+            clear();
+            original = selectA;
+        }
         for (int i = 0; i < Count; ++i) {
             float target = mod(i).liveNorm;
             if (!std::isfinite(target))
@@ -115,8 +126,9 @@ struct HotCathode : sc::ui::CvBankModule {
             float x = i ? inputs[Right].getNormalVoltage(left) : left;
             tubes::OperatingPoint pt{};
             auto& ch = channels[i];
-            float y =
-                ch.tick(std::isfinite(x) ? std::clamp(x, -12.f, 12.f) : 0.f, smoothed, args.sampleRate, pt);
+            x = std::isfinite(x) ? std::clamp(x, -12.f, 12.f) : 0.f;
+            float y = original ? ch.tick(ch.reference, x, smoothed, args.sampleRate, pt)
+                               : ch.tick(ch.fitted, x, smoothed, args.sampleRate, pt);
             outputs[i ? OutR : OutL].setVoltage(y);
             outputs[PlateA + i].setVoltage(std::clamp(float(pt.plate / 3.), 0.f, 10.f));
             outputs[GridA + i].setVoltage(std::clamp(float(pt.current.grid * 1e5), 0.f, 10.f));
@@ -128,6 +140,34 @@ struct HotCathode : sc::ui::CvBankModule {
     }
 };
 struct Panel : sc::ui::CvBankPanel {
+    void appendContextMenu(ui::Menu* menu) override {
+        CvBankPanel::appendContextMenu(menu);
+        if (!module)
+            return;
+        menu->addChild(new ui::MenuSeparator);
+        const auto id = module->id;
+        const int param = HotCathode::ModelSelect;
+        auto* q = static_cast<engine::SwitchQuantity*>(module->getParamQuantity(param));
+        menu->addChild(createIndexSubmenuItem(
+            q->name, q->labels,
+            [id, param] {
+                auto* m = sc::findModule<HotCathode>(id);
+                return m ? size_t(m->params[param].getValue()) : size_t(0);
+            },
+            [id, param](size_t option) {
+                auto* m = sc::findModule<HotCathode>(id);
+                if (!m || m->params[param].getValue() == float(option))
+                    return;
+                auto* change = new history::ParamChange;
+                change->name = "change " + m->getParamQuantity(param)->name;
+                change->moduleId = id;
+                change->paramId = param;
+                change->oldValue = m->params[param].getValue();
+                change->newValue = float(option);
+                m->getParamQuantity(param)->setValue(float(option));
+                APP->history->push(change);
+            }));
+    }
     explicit Panel(HotCathode* m) {
         setModule(m);
         setPanel(createPanel(asset::plugin(pluginInstance, "res/HotCathode.svg"),

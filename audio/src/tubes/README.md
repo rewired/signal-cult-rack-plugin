@@ -27,7 +27,81 @@ and grid-to-plate feedback. Anode load, bias and supply belong to the circuit.
 For another topology, reuse the device law with the corresponding nodal equations.
 A moving cathode or a screen grid needs additional circuit nodes.
 
-## Nutube 6P1 calibration
+## B — calibrated 6P1
+
+The Circuit menu selects A (the original transfer below) or B (default).
+The selection leaves all knobs unchanged. Earlier previews without a circuit
+parameter load with B. Select A to recover the old transfer. The A/B patch
+sets both circuits explicitly and uses their respective bias defaults.
+
+B uses two tensor cubic B-splines for the square roots of plate and grid
+current. Squaring the positive part prevents negative current. The plate
+axis concentrates samples at the low-voltage knee. The real-time solver
+reads bilinear tables sampled from these continuous functions. At 12 V,
+330 kΩ and −10 dBu the direct fit gives 0.732% THD, the table 0.731%.
+The table limits remain 0–30 V at the plate and 0–4 V at the grid.
+
+The fit uses all 162 samples per current family from the original 6P1
+tables, including extrapolated tails. RMS deviations at those knots are
+0.304 µA for the plate and 0.087 µA for the grid. These are deviations from
+the transcription, not an accuracy estimate for a physical device.
+The fitted bias trim is 2.24466 V. At 12 V and 330 kΩ the resting grid is
+2.019 V after the drop across the bias network. Matched JFET estimates
+are 0.947 V pinch-off magnitude and 2.071 mA IDSS. Part numbers and
+the factory trim are unknown.
+
+The offline fit uses a quasi-static midband approximation with charge
+balance, finite source impedance and an output load. It optimizes the
+surface coefficients, trim and matched follower pair together. Page 6
+gain estimates constrain the small-signal region. Broad gain penalties at
+larger amplitudes are compression priors. Page 7 supplies approximate
+THD+N samples digitized on the log scale. Individual H2 and H3 values
+are unavailable there. Their penalties limit excessive harmonics relative
+to total distortion. The independent fixture below was excluded from the fit.
+
+Final results use the transient solver at 96 kHz, 1 kHz input, 330 kΩ
+and H2 through H20. No noise generator or extra input pad was added.
+
+| Supply | Input | Korg THD+N approx. | B THD | Role |
+| --- | ---: | ---: | ---: | --- |
+| 5 V | −15 dBu | 2.24% | 2.62% | held out |
+| 5 V | −10 dBu | 4.51% | 4.74% | fit |
+| 5 V | −8 dBu | 6.89% | 8.16% | held out |
+| 12 V | −15 dBu | 0.36% | 0.34% | held out |
+| 12 V | −10 dBu | 0.73% | 0.73% | fit |
+| 12 V | −8 dBu | 1.08% | 1.12% | held out |
+| 12 V | 0 dBu | 7.50% | 8.83% | fit |
+| 30 V | −15 dBu | 0.47% | 0.47% | held out |
+| 30 V | −10 dBu | 0.87% | 0.91% | fit |
+| 30 V | −8 dBu | 1.16% | 1.16% | held out |
+
+At 12 V the 100, 220 and 330 kΩ gains are 8.96, 12.67 and 14.09 dB.
+The 220 kΩ case was held out. At 5 and 30 V, 330 kΩ, gain is 8.55 and
+17.73 dB. The [independent measurements](https://diyaudiostore.com/products/korg-nutube)
+remain a significant limitation. At 0.5 V RMS input and 2.5 V trim, B
+produces 2.357 V / 5.97% at 12 V and 3.412 V / 2.47% at 24 V. At the B
+default trim the corresponding figures are 2.441 V / 2.69% and 3.472 V /
+2.33%. Matching the published 5% output levels at the B trim gives
+5.60% at 3.10 V and 4.05% at 6.50 V. This is a separate comparison with
+different input levels and cannot validate the original gain.
+
+### Reproduce the fit
+
+From audio with Python, NumPy, SciPy and a C++17 compiler, run the following
+commands. The helper is an offline shared library loaded by ctypes. The
+checked-in coefficients are sufficient to build the plugin.
+
+```sh
+g++ -std=c++17 -O3 -shared -fPIC tests/fit6p1.cpp -o build/fit.dll
+python tests/fit6p1.py
+```
+
+Compare build/fit.inc to src/tubes/fit.inc before replacing coefficients.
+Run `make test-tube-distortion` for the transient and held-out checks,
+`make test-tubes` for DC and stress tests and `make test-hot-cathode`
+for both models at Rack sample rates.
+
+## A — original Nutube 6P1 calibration
 
 The [6P1 data sheet](https://www.musikding.de/docs/datenblatt/nutube6P1.pdf)
 provides the plate curves on page 3 and grid curves on page 5. The chart axes
@@ -80,7 +154,7 @@ These are circuit voltages measured before Rack gain staging.
 At 12 V and 330 kΩ, the output at −10 dBu input is 3.82 dBu at 100 Hz
 and 1 kHz, 3.27 dBu at 10 kHz and 2.10 dBu at 20 kHz. Page 7 shows
 about 3.8 dBu at 1 kHz and less high-frequency loss. The simulated residual
-is 2.15% at 1 kHz versus roughly 0.6% THD+N on the voltage plot. The
+is 2.15% at 1 kHz versus roughly 0.73% THD+N on the voltage plot. The
 residual excludes DC and the fundamental. No noise generator is included.
 
 [Independent measurements](https://diyaudiostore.com/products/korg-nutube)

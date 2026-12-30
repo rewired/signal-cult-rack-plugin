@@ -157,4 +157,4 @@ test-nixie:
 	$(CXX) $(RACK_TEST_FLAGS) -std=c++17 tests/nixie.cpp -L"$(RACK_RUNTIME)" -L$(RACK_DIR) -lRack -pthread -o build/check-nixie
 	$(RACK_TEST_ENV) ./build/check-nixie
 
-test-native: test-hot-cathode test-tubes test-nixie test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-rift test-rift-rack
+test-native: test-hot-cathode test-tubes test-tube-distortion test-nixie test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-rift test-rift-rack

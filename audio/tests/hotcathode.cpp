@@ -10,52 +10,58 @@ int main() {
     contextSet(&ctx);
     {
         HotCathode m;
-        for (float rate : {44100.f, 48000.f, 96000.f, 192000.f}) {
-            m.clear();
-            m.params[Mix].setValue(1);
-            m.inputs[m.Left].channels = 1;
-            m.inputs[m.Right].channels = 0;
-            double power = 0;
-            auto start = std::chrono::steady_clock::now();
-            for (int i = 0; i < 48000; ++i) {
-                m.inputs[m.Left].setVoltage(5.f * std::sin(.057 * i));
-                m.process({rate, 1.f / rate, i});
-                float a = m.outputs[m.OutL].getVoltage();
-                assert(a == m.outputs[m.OutR].getVoltage());
-                power += a * a;
-            }
-            auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-            std::printf("%.0f Hz: %.1f%% of one core, %.3f Vrms\n", rate, elapsed * rate / 480,
-                        std::sqrt(power / 48000));
-            assert(power > 1000 && power < 48e5);
-            m.inputs[m.Right].channels = 1;
-            m.inputs[m.Right].setVoltage(0);
-            m.inputs[Drive].channels = 1;
-            m.inputs[Drive].setVoltage(5.f);
-            m.params[Drive + Count].setValue(1);
-            for (int i = 0; i < 2048; ++i) {
-                m.inputs[m.Left].setVoltage(5.f * std::sin(.057 * i));
-                m.process({rate, 1.f / rate, i});
-            }
-            assert(m.live[Drive] > .65f);
-            assert(std::abs(m.outputs[m.OutR].getVoltage()) < .2f);
-            m.inputs[Drive].channels = 0;
-            m.inputs[Drive].setVoltage(0);
-            m.inputs[m.Right].channels = 0;
-            for (int i = 0; i < 4096; ++i) {
-                m.inputs[m.Left].setVoltage(i == 0 ? NAN : 5.f * std::sin(.057 * i));
-                m.process({rate, 1.f / rate, i});
-                for (auto& o : m.outputs)
-                    assert(std::isfinite(o.getVoltage()));
-            }
-            assert(m.live[Drive] < .17f);
-            m.params[Drive + Count].setValue(0);
-            m.params[Mix].setValue(0);
-            m.clear();
-            for (int i = 0; i < 32; ++i) {
-                m.inputs[m.Left].setVoltage(i ? 0 : 1);
-                m.process({rate, 1.f / rate, i});
-                assert(m.outputs[m.OutL].getVoltage() == (i == 15 ? 1 : 0));
+        for (int model : {0, 1}) {
+            m.params[HotCathode::ModelSelect].setValue(model);
+            m.params[Bias].setValue(model ? defaults[Bias] : 2.5f / 3.3f);
+            for (float rate : {44100.f, 48000.f, 96000.f, 192000.f}) {
+                m.clear();
+                m.params[Mix].setValue(1);
+                m.inputs[m.Left].channels = 1;
+                m.inputs[m.Right].channels = 0;
+                double power = 0;
+                auto start = std::chrono::steady_clock::now();
+                for (int i = 0; i < 48000; ++i) {
+                    m.inputs[m.Left].setVoltage(5.f * std::sin(.057 * i));
+                    m.process({rate, 1.f / rate, i});
+                    float a = m.outputs[m.OutL].getVoltage();
+                    assert(a == m.outputs[m.OutR].getVoltage());
+                    power += a * a;
+                }
+                auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+                std::printf("%.0f Hz: %.1f%% of one core, %.3f Vrms\n", rate, elapsed * rate / 480,
+                            std::sqrt(power / 48000));
+                if (!model && rate == 48000.f)
+                    assert(std::abs(std::sqrt(power / 48000) - 1.729) < .001);
+                assert(power > 1000 && power < 48e5);
+                m.inputs[m.Right].channels = 1;
+                m.inputs[m.Right].setVoltage(0);
+                m.inputs[Drive].channels = 1;
+                m.inputs[Drive].setVoltage(5.f);
+                m.params[Drive + Count].setValue(1);
+                for (int i = 0; i < 2048; ++i) {
+                    m.inputs[m.Left].setVoltage(5.f * std::sin(.057 * i));
+                    m.process({rate, 1.f / rate, i});
+                }
+                assert(m.live[Drive] > .65f);
+                assert(std::abs(m.outputs[m.OutR].getVoltage()) < .2f);
+                m.inputs[Drive].channels = 0;
+                m.inputs[Drive].setVoltage(0);
+                m.inputs[m.Right].channels = 0;
+                for (int i = 0; i < 4096; ++i) {
+                    m.inputs[m.Left].setVoltage(i == 0 ? NAN : 5.f * std::sin(.057 * i));
+                    m.process({rate, 1.f / rate, i});
+                    for (auto& o : m.outputs)
+                        assert(std::isfinite(o.getVoltage()));
+                }
+                assert(m.live[Drive] < .17f);
+                m.params[Drive + Count].setValue(0);
+                m.params[Mix].setValue(0);
+                m.clear();
+                for (int i = 0; i < 32; ++i) {
+                    m.inputs[m.Left].setVoltage(i ? 0 : 1);
+                    m.process({rate, 1.f / rate, i});
+                    assert(m.outputs[m.OutL].getVoltage() == (i == 15 ? 1 : 0));
+                }
             }
         }
     }

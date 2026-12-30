@@ -1,4 +1,4 @@
-#include "../src/tubes/basic.hpp"
+#include "../src/tubes/calibrated.hpp"
 #include <cassert>
 #include <cstdio>
 using namespace tubes;
@@ -56,24 +56,39 @@ int main() {
         printf("%g Hz: %.3f dBu out\n", hz, 20 * std::log10(m.rms/.775));
         assert(m.rms > 0 && std::isfinite(m.gain));
     }
-    for (double rate : {44100., 48000., 96000., 192000.}) {
-        BasicCircuit c;
-        auto initial = c.reset({});
-        assert(initial.tube.valid);
-        auto copy = c;
-        assert(!c.process({}, NAN, rate).tube.valid);
-        assert(c.process({}, 1, rate).audio == copy.process({}, 1, rate).audio);
-        int failed = 0;
-        for (int i = 0; i < 24000; i++) {
-            double x = std::sin(tau * 53 * i / rate);
-            auto s = c.process(
-                {17.5 + 12.5 * x, 1.65 * (1 + std::sin(.01 * i)), 215e3 + 115e3 * std::cos(.03 * i)},
-                i < 12000 ? 5 * std::sin(.9 * i) : 0, rate);
-            assert(std::isfinite(s.audio));
-            failed += !s.tube.valid;
+    for (double v : {5., 9., 12., 24., 30.})
+        for (double load : {100e3, 220e3, 330e3})
+            for (int i = 0; i <= 33; ++i) {
+                CalibratedCircuit c;
+                double bias = i / 10.;
+                auto op = c.reset({v, bias, load}).tube;
+                assert(op.valid && op.plate >= 0 && op.plate <= v + 1e-6);
+                assert(op.grid <= bias + 1e-6 && op.current.grid >= 0);
+                assert(std::abs(op.current.plate - (v - op.plate) / load) < 1e-12);
+            }
+    auto stress = [](auto stage) {
+        for (double rate : {44100., 48000., 96000., 192000.}) {
+            auto c = stage;
+            auto initial = c.reset({});
+            assert(initial.tube.valid);
+            auto copy = c;
+            assert(!c.process({}, NAN, rate).tube.valid);
+            assert(c.process({}, 1, rate).audio == copy.process({}, 1, rate).audio);
+            int failed = 0;
+            for (int i = 0; i < 24000; i++) {
+                double x = std::sin(tau * 53 * i / rate);
+                auto s = c.process(
+                    {17.5 + 12.5 * x, 1.65 * (1 + std::sin(.01 * i)), 215e3 + 115e3 * std::cos(.03 * i)},
+                    i < 12000 ? 5 * std::sin(.9 * i) : 0, rate);
+                assert(std::isfinite(s.audio));
+                failed += !s.tube.valid;
+            }
+            printf("%g Hz stress: %d failures\n", rate, failed);
+            if (failed)
+                return false;
         }
-        printf("%g Hz stress: %d failures\n", rate, failed);
-        if (failed)
-            return 1;
-    }
+        return true;
+    };
+    if (!stress(BasicCircuit{}) || !stress(CalibratedCircuit{}))
+        return 1;
 }

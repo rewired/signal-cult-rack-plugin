@@ -1,4 +1,4 @@
-#include "../src/tubes/basic.hpp"
+#include "../src/tubes/calibrated.hpp"
 #include <cassert>
 #include <cstdio>
 
@@ -77,6 +77,40 @@ Spectrum run(const char* label, double rail, double bias, double input, Follower
 
 int main() {
     puts("model     kHz V  kohm trim gridDC inV outH1 outRMS dB gridH2 plateH2 outH2 outH3 THD%");
+    constexpr double trim = Fitted6P1::trim;
+    Follower fitted{Fitted6P1::pinch, Fitted6P1::idss};
+    for (double v : {5., 12., 30.}) {
+        for (double db : {-20., -15., -10., -8., -5., -3., 0.}) {
+            double rms = .775 * std::pow(10., db / 20.);
+            auto b = run<Calibrated6P1>("B", v, trim, rms, fitted);
+            if (v == 12 && db == -10) {
+                assert(std::abs(b.thd - .73) < .1 && std::abs(b.total - 1.23) < .07);
+                auto exact = run<Fitted6P1>("B-direct", v, trim, rms, fitted);
+                assert(std::abs(exact.thd - b.thd) < .02);
+            }
+            // Hold-out levels read from Korg p. 7, excluded from fitting.
+            if (db == -15 || db == -8) {
+                double target = db == -15 ? (v == 5 ? 2.24 : v == 12 ? .36 : .47)
+                                          : (v == 5 ? 6.89 : v == 12 ? 1.08 : 1.16);
+                assert(std::abs(b.thd - target) < .25 * target);
+            }
+        }
+    }
+    for (double r : {100e3, 220e3}) {
+        auto m = run<Calibrated6P1>("B-load", 12, trim, .245, fitted, 96, r);
+        assert(std::abs(20 * std::log10(m.rms / .245) - (r == 100e3 ? 9 : 13)) < .5);
+    }
+    for (double v : {12., 24.}) {
+        run<Calibrated6P1>("B", v, trim, .5, fitted);
+        run<Calibrated6P1>("B-fixed", v, 2.5, .5, fitted);
+        double lo = 0., hi = 1.5, goal = v == 12 ? 3.1 : 6.5;
+        for (int i = 0; i < 10; ++i) {
+            double mid = (lo + hi) / 2;
+            auto hit = run<Calibrated6P1>(nullptr, v, trim, mid, fitted);
+            (hit.total < goal ? lo : hi) = mid;
+        }
+        run<Calibrated6P1>("B-match", v, trim, (lo + hi) / 2, fitted);
+    }
     auto a = run<Mounted6P1>("rack", 12, 2.5, .245);
     auto d = run<Direct>("direct", 12, 2.5, .245);
     auto hi = run<Mounted6P1>("rate", 12, 2.5, .245, {}, 192);

@@ -496,7 +496,7 @@
       "slug": "Media",
       "manualUrl": "https://docs.signal-cult.works/video/#Media",
       "name": "Media",
-      "description": "Play WAV, video, GIF, raster and SVG files with CV transport, stereo audio and up to eight polyphonic audio channels",
+      "description": "Play WAV, video, GIF, raster and SVG files with CV transport, stereo audio and up to 16 WAV or eight video audio channels",
       "tags": [
         "Visual"
       ]
@@ -505,7 +505,7 @@
       "slug": "MediaTracks",
       "manualUrl": "https://docs.signal-cult.works/video/#MediaTracks",
       "name": "Media Tracks",
-      "description": "Right expander for Media with eight synchronized WAV tracks, waveform previews and separate stereo outputs",
+      "description": "Right expander for Media with eight synchronized WAV rows, waveform previews and 16 freely assignable outputs for mono or stereo stems",
       "tags": [
         "Sampler",
         "Expander"

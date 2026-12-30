@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
 	auto file = std::filesystem::u8path(argv[1]) / "native.WAV";
 	check(!std::filesystem::exists(file), "Use a fresh directory");
 	for (int bits : {8,16,24,32,-32,-64}) {
-		int channels = bits == 8 ? 1 : bits == 16 ? 2 : 8;
+		int channels = bits == 8 ? 1 : bits == 16 ? 2 : bits < 0 ? 16 : 8;
 		int rate = bits < 0 ? 96000 : 44100;
 		fixture(file, channels, std::abs(bits), bits < 0, rate);
 		MediaPlayer player;
@@ -57,8 +57,8 @@ int main(int argc, char** argv) {
 		check(audio.count() == channels && audio.sampleRate() == rate, "Format");
 		check(audio.read(0, sample), "First page");
 		for (int c = 0; c < channels; ++c) check(sample.poly[c] == 5.f * (c + 1) / 16, "POLY order");
-		check(sample.left == (channels == 8 ? 4 : 1) * 5.f / 16, "Left");
-		check(sample.right == (channels == 8 ? 5 : channels) * 5.f / 16, "Right");
+		check(sample.left == (channels > 2 ? channels/2 : 1) * 5.f / 16, "Left");
+		check(sample.right == (channels > 2 ? channels/2+1 : channels) * 5.f / 16, "Right");
 		check(audio.read(95999.5 / rate, sample) && std::abs(sample.left) < 1e-6, "Page guard");
 		check(audio.read(96000. / rate, sample) && sample.poly[0] < 0, "Second page");
 	}
@@ -77,11 +77,41 @@ int main(int argc, char** argv) {
 			last = bank.views.back();
 			missing = bank.views[2];
 		}
-		check(last && last->peaks.front() == .5f && last->peaks.back() == .5f, "Waveform peaks");
+		check(last && last->channel.size() == 16 && last->channel[0].front() == .0625f && last->channel[15].back() == 1.f, "Waveform peaks");
 		check(missing && !missing->error.empty() && bank.lanes[2].seconds == 0., "Missing track");
 		check(bank.files() == stems && !bank.loading && bank.length == 96008. / 96000., "Track restore");
-		check(bank.lanes[7].audio.count() == 8, "Multichannel track");
+		check(bank.lanes[0].audio.count() == 16 && bank.lanes[7].audio.count() == 0 &&
+			bank.lanes[7].source == 0 && last == bank.views[0], "Shared source");
+		ClipAudio::Sample sample;
+		check(bank.lanes[0].audio.read(0., sample), "Shared sample");
+		bank.route(7, {16,3});
+		auto r = bank.lanes[7].route.load();
+		check(r.voltage(sample,false)==5.f && r.voltage(sample,true)==.9375f, "Free routing");
+		for (bool mono : {false,true}) {
+			for (int n=1; n<=16; ++n) {
+				TrackBank::Layout state;
+				state.paths[0]="source";
+				check(state.split(0,n,mono), "Split");
+				bool packed = !mono || n > 8;
+				for (int c=1; c<=n; ++c) {
+					int row = packed ? (c-1)/2 : c-1;
+					auto route = state.routes[row];
+					check(state.paths[row]=="source" && (packed && c%2==0 ? route.right : route.left)==c, "Order");
+					if (!packed || (n%2 && c==n)) check(route.right==c, "Mono mirror");
+					else check(route.dual==mono, "Waveform mode");
+				}
+			}
+		}
+		TrackBank::Layout state;
+		state.paths[4]="keep";
+		state.paths[1]="split";
+		auto before=state.paths;
+		check(!state.split(1,16,true) && before==state.paths, "No overwrite");
+		check(state.split(1,14,false) && state.paths[4]=="keep", "Skip occupied rows");
 	}
+	fixture(file,17,16,false,48000);
+	std::string unsupported;
+	check(!MediaWav{}.open(file,unsupported) && unsupported=="WAV needs 1–16 channels", "Channel limit");
 	std::filesystem::resize_file(file, 54);
 	std::string error;
 	check(!MediaWav{}.open(file, error), "Truncated file");

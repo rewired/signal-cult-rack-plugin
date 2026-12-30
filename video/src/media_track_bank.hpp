@@ -9,7 +9,35 @@ namespace video {
 struct TrackBank {
 	static constexpr int count = 8, bins = 1024;
 	using Paths = std::array<std::string, count>;
+	// Zero selects the original stereo mix, 1..16 select discrete channels.
+	struct Route {
+		uint8_t left = 0, right = 0, dual = 0, reserved = 0;
+		float voltage(const ClipAudio::Sample& s, bool r) const {
+			int ch = r ? right : left;
+			return ch ? s.poly[ch-1] : (r ? s.right : s.left);
+		}
+	};
+	using Routes = std::array<Route, count>;
+	struct Layout {
+		Paths paths;
+		Routes routes{};
+		// Only the selected row and empty rows may change. Check capacity first.
+		bool split(int row, int channels, bool mono) {
+			if (paths[row].empty() || channels < 1 || channels > 16) return false;
+			int space = 1 + std::count(paths.begin(), paths.end(), "");
+			bool paired = !mono || channels > space;
+			if ((channels+1)/2 > space) return false;
+			for (int c = 1; c <= channels; c += paired ? 2 : 1) {
+				int i = c == 1 ? row : int(std::find(paths.begin(), paths.end(), "") - paths.begin());
+				paths[i] = paths[row];
+				routes[i] = {uint8_t(c), uint8_t(paired && c < channels ? c+1 : c),
+					uint8_t(mono && paired && c < channels)};
+			}
+			return true;
+		}
+	};
 	struct Overview {
+		std::vector<std::array<float, bins>> channel;
 		std::array<float, bins> peaks{};
 		double seconds = 0.;
 		std::string error;
@@ -17,6 +45,8 @@ struct TrackBank {
 	using Peaks = std::shared_ptr<const Overview>;
 	struct Lane {
 		ClipAudio audio;
+		std::atomic<int> source{0};
+		std::atomic<Route> route{Route{}};
 		std::atomic<double> seconds{0.};
 	};
 	std::array<Lane, count> lanes;
@@ -26,6 +56,7 @@ struct TrackBank {
 	std::mutex mutex;
 	std::condition_variable changed;
 	Paths paths;
+	Routes routes{};
 	std::array<Peaks, count> views;
 	bool stopping = false;
 	std::thread worker;
@@ -40,17 +71,29 @@ struct TrackBank {
 		if (worker.joinable()) worker.join();
 	}
 
+	Layout layout() {
+		std::lock_guard<std::mutex> lock(mutex);
+		return {paths, routes};
+	}
+	void route(int row, Route value) {
+		std::lock_guard<std::mutex> lock(mutex);
+		lanes[row].route = routes[row] = value;
+	}
 	Paths files() {
 		std::lock_guard<std::mutex> lock(mutex);
 		return paths;
 	}
-	void replace(const Paths& next) {
+	void apply(const Layout& next) { replace(next.paths, next.routes); }
+	void replace(const Paths& next) { replace(next, Routes{}); }
+	void replace(const Paths& next, const Routes& mapping) {
 		std::lock_guard<std::mutex> lock(mutex);
 		if (!worker.joinable() && next == Paths{}) return;
 		if (failed.exchange(false) && worker.joinable()) worker.join();
 		loading = true;
 		length = 0.;
 		paths = next;
+		routes = mapping;
+		for (int i = 0; i < count; ++i) lanes[i].route = routes[i];
 		views = {};
 		++revision;
 		if (!worker.joinable()) {
@@ -66,6 +109,7 @@ struct TrackBank {
 
 	// Scanning uses independent file handles, never the real-time page cache.
 	bool scan(MediaWav& wav, Overview& view, unsigned job) {
+		view.channel.resize(wav.channels);
 		constexpr size_t block = 8192;
 		const size_t frames = wav.frameCount();
 		const int stride = wav.channels > 2 ? wav.channels + 2 : wav.channels;
@@ -75,9 +119,13 @@ struct TrackBank {
 			const size_t n = std::min(frames - base, block);
 			if (!wav.read(base, n, data.data())) return false;
 			for (size_t j = 0; j < n; ++j) {
-				float& peak = view.peaks[(base + j) * bins / frames];
-				for (int c = 0; c < wav.channels; ++c)
-					peak = std::max(peak, std::abs(data[j * stride + c]));
+				size_t bin = (base + j) * bins / frames;
+				float& peak = view.peaks[bin];
+				for (int c = 0; c < wav.channels; ++c) {
+					auto& v = view.channel[c][bin];
+					v = std::max(v, std::abs(data[j * stride + c]));
+					peak = std::max(peak, v);
+				}
 			}
 		}
 		return true;
@@ -99,7 +147,11 @@ struct TrackBank {
 				auto& lane = lanes[i];
 				lane.seconds = 0.;
 				lane.audio.stop();
+				lane.source = i;
 				if (next[i].empty()) continue;
+				int first = int(std::find(next.begin(), next.begin()+i, next[i]) - next.begin());
+				lane.source = first;
+				if (first != i) continue;
 				auto& wav = readers[i];
 				auto info = std::make_shared<Overview>();
 				if (!MediaWav::matches(std::filesystem::u8path(next[i]))) info->error = "Choose a WAV file";
@@ -108,7 +160,9 @@ struct TrackBank {
 					continue;
 				}
 				std::lock_guard<std::mutex> lock(mutex);
-				if (revision == job) views[i] = info;
+				if (revision == job)
+					for (int j = i; j < count; ++j)
+						if (next[j] == next[i]) views[j] = info;
 			}
 			// Start all stems together once every valid first page is available.
 			for (int i = 0; i < count && revision == job; ++i) {
@@ -132,7 +186,9 @@ struct TrackBank {
 				info->seconds = lanes[i].seconds;
 				if (!scan(readers[i], *info, job)) info->error = "Waveform unavailable";
 				std::lock_guard<std::mutex> lock(mutex);
-				if (revision == job) views[i] = info;
+				if (revision == job)
+					for (int j = i; j < count; ++j)
+						if (next[j] == next[i]) views[j] = info;
 			}
 		}
 	}

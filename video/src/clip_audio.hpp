@@ -43,7 +43,7 @@ public:
 	int count() const { return channels.load(); }
 
 	struct Sample {
-		float poly[8]{};
+		float poly[16]{};
 		float left = 0.f, right = 0.f;
 	};
 

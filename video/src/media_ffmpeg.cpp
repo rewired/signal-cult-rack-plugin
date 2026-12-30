@@ -474,7 +474,7 @@ void ClipAudio::run(std::string path) {
 	std::vector<float> scratch;
 	Process pcm;
 	int64_t next = -1;
-	std::array<float, 10> overlap{};
+	std::array<float, 18> overlap{};
 	while (!cancel) {
 		const int64_t current = wanted.load();
 		// Pin the loop entry as well as both neighbors of the playhead.

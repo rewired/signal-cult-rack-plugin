@@ -82,7 +82,7 @@ public:
 					tag = u16(b + 24);
 				}
 				floating = tag == 3;
-				if (channels < 1 || channels > 8) { error = "WAV needs 1–8 channels"; return false; }
+				if (channels < 1 || channels > 16) { error = "WAV needs 1–16 channels"; return false; }
 				if (!(tag == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32))
 					&& !(floating && (bits == 32 || bits == 64))) {
 					error = "WAV needs PCM or IEEE float";

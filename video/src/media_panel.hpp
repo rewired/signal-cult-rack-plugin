@@ -196,7 +196,7 @@ struct Media : CvModule<2> {
 		configOutput(VIDEO, "Video");
 		configOutput(LEFT, "Audio left (stereo mix, ±5 V)");
 		configOutput(RIGHT, "Audio right (stereo mix, ±5 V)");
-		configOutput(POLY, "Audio channels 1–8 (up to 7.1, ±5 V)");
+		configOutput(POLY, "Audio channels (WAV 1–16, video 1–8, ±5 V)");
 		samplePlayhead.setDivision(16);
 	}
 
@@ -639,7 +639,7 @@ struct MediaPanel : EvaluationPanel<VideoNode, MediaState> {
 			else switch (media->audio.status.load()) {
 				case ClipAudio::Status::Loading: status = "Loading audio…"; break;
 				case ClipAudio::Status::Silent: status = "No audio track"; break;
-				case ClipAudio::Status::Unsupported: status = "Audio needs 1–8 channels"; break;
+				case ClipAudio::Status::Unsupported: status = "Video audio needs 1–8 channels"; break;
 				case ClipAudio::Status::Failed: status = "Audio decode failed"; break;
 				case ClipAudio::Status::Ready: status += string::f(" · %d ch", media->audio.count()); break;
 				default: break;

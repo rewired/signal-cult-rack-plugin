@@ -10,6 +10,7 @@ struct MediaTracksPanel : Panel {
 	static constexpr int rows = TrackBank::count;
 	static constexpr float top = 80.f, pitch = 32.f, left = 173.f, width = 273.f;
 	TrackBank::Paths paths;
+	TrackBank::Routes routes{};
 	std::array<TrackBank::Peaks, rows> views;
 	std::string notice;
 	MediaTracks* tracks;
@@ -40,21 +41,25 @@ struct MediaTracksPanel : Panel {
 			auto* file = new Choice;
 			file->box = {{34.f,y-12.f}, {130.f,choiceHeight}};
 			file->label = [this,i] {
-				return paths[i].empty() ? std::string("Load WAV…") : system::getFilename(paths[i]);
+				if (paths[i].empty()) return std::string("Load WAV…");
+				return prefix(i) + system::getFilename(paths[i]);
 			};
-			file->hint = [this,i] { return paths[i].empty() ? std::string("Load WAV") : paths[i]; };
+			file->hint = [this,i] { return paths[i].empty() ? std::string("Load WAV") : prefix(i) + paths[i]; };
 			file->showMenu = [this,i] { return !paths[i].empty(); };
 			file->open = [this,i] {
 				if (!tracks) return;
 				if (paths[i].empty()) { choose(i); return; }
 				auto* menu = createMenu();
 				menu->addChild(createMenuLabel(system::getFilename(paths[i])));
+				int n = tracks->bank.lanes[tracks->bank.lanes[i].source.load()].audio.count();
+				if (n > 0) routingMenu(menu, i, n);
 				menu->addChild(createMenuItem("Replace WAV…", "", [this,i]{ choose(i); }));
-				menu->addChild(createMenuItem("Reload files", "", [this]{ tracks->bank.replace(tracks->bank.files()); }));
+				menu->addChild(createMenuItem("Reload files", "", [this]{ tracks->bank.apply(tracks->bank.layout()); }));
 				menu->addChild(createMenuItem("Clear track", "", [this,i] {
-					auto next = tracks->bank.files();
-					next[i].clear();
-					tracks->bank.replace(next);
+					auto next = tracks->bank.layout();
+					next.paths[i].clear();
+					next.routes[i] = {};
+					tracks->bank.apply(next);
 					notice.clear();
 				}));
 			};
@@ -64,10 +69,61 @@ struct MediaTracksPanel : Panel {
 		}
 	}
 
+	static std::string name(int ch) { return ch ? std::to_string(ch) : "Mix"; }
+	std::string prefix(int i) const {
+		auto r = routes[i];
+		if (!r.left && !r.right) return "";
+		return name(r.left) + (r.dual ? "|" : "/") + name(r.right) + "  ";
+	}
+	void routingMenu(ui::Menu* menu, int i, int n) {
+		menu->addChild(createMenuLabel(string::f("%d source channels", n)));
+		if (n > 1) {
+			for (bool mono : {true, false}) {
+				menu->addChild(createMenuItem(mono ? "Split into mono tracks" : "Split into stereo pairs", "",
+					[this,i,n,mono] {
+						auto next = tracks->bank.layout();
+						if (!next.split(i, n, mono)) { notice = "Not enough empty tracks"; return; }
+						notice.clear();
+						tracks->bank.apply(next);
+					}));
+			}
+		}
+		menu->addChild(createMenuItem("Stereo mix", "", [this,i]{ tracks->bank.route(i, {}); }));
+		for (bool right : {false,true}) {
+			menu->addChild(createSubmenuItem(right ? "Right channel" : "Left channel",
+				name(right ? routes[i].right : routes[i].left), [this,i,n,right](ui::Menu* sub) {
+					for (int c = 0; c <= n; ++c) {
+						sub->addChild(createCheckMenuItem(name(c), "", [this,i,right,c] {
+							return (right ? routes[i].right : routes[i].left) == c;
+						}, [this,i,right,c] {
+							auto r = tracks->bank.layout().routes[i];
+							(right ? r.right : r.left) = uint8_t(c);
+							tracks->bank.route(i, r);
+						}));
+					}
+				}));
+		}
+		menu->addChild(createCheckMenuItem("Two mono waveforms", "", [this,i]{ return routes[i].dual; }, [this,i] {
+			auto r = tracks->bank.layout().routes[i];
+			r.dual = !r.dual;
+			tracks->bank.route(i, r);
+		}));
+		menu->addChild(createMenuItem("Copy to empty track", "", [this,i] {
+			auto next = tracks->bank.layout();
+			int j = int(std::find(next.paths.begin(), next.paths.end(), "") - next.paths.begin());
+			if (j == rows) { notice = "No empty track"; return; }
+			next.paths[j] = next.paths[i];
+			next.routes[j] = next.routes[i];
+			notice.clear();
+			tracks->bank.apply(next);
+		}));
+		menu->addChild(new ui::MenuSeparator);
+	}
+
 	void insert(const std::vector<std::string>& files) {
 		if (!tracks || files.empty()) return;
-		auto next = tracks->bank.files();
-		if (size_t(std::count(next.begin(), next.end(), "")) < files.size()) {
+		auto next = tracks->bank.layout();
+		if (size_t(std::count(next.paths.begin(), next.paths.end(), "")) < files.size()) {
 			notice = "Not enough empty tracks";
 			return;
 		}
@@ -76,10 +132,10 @@ struct MediaTracksPanel : Panel {
 				notice = "Select only WAV files";
 				return;
 			}
-			*std::find(next.begin(), next.end(), "") = file;
+			*std::find(next.paths.begin(), next.paths.end(), "") = file;
 		}
 		notice.clear();
-		tracks->bank.replace(next);
+		tracks->bank.apply(next);
 	}
 	void choose(int row) {
 		char* selected = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, nullptr);
@@ -88,10 +144,11 @@ struct MediaTracksPanel : Panel {
 		std::free(selected);
 		if (row < 0) { insert({path}); return; }
 		if (!MediaWav::matches(std::filesystem::u8path(path))) { notice = "Select a WAV file"; return; }
-		auto next = tracks->bank.files();
-		next[row] = path;
+		auto next = tracks->bank.layout();
+		next.paths[row] = path;
+		next.routes[row] = {};
 		notice.clear();
-		tracks->bank.replace(next);
+		tracks->bank.apply(next);
 	}
 	void onPathDrop(const PathDropEvent& e) override {
 		if (tracks && !e.paths.empty() && MediaWav::matches(std::filesystem::u8path(e.paths.front()))) {
@@ -103,6 +160,7 @@ struct MediaTracksPanel : Panel {
 		if (tracks) {
 			std::lock_guard<std::mutex> lock(tracks->bank.mutex);
 			paths = tracks->bank.paths;
+			routes = tracks->bank.routes;
 			views = tracks->bank.views;
 		}
 		Panel::step();
@@ -139,10 +197,22 @@ struct MediaTracksPanel : Panel {
 				if (x*scale >= TrackBank::bins) break;
 				const int first = int(x*scale);
 				const int end = int(std::min(double(TrackBank::bins), std::ceil((x+1)*scale)));
-				float peak = *std::max_element(view->peaks.begin()+first, view->peaks.begin()+end);
-				const float h = std::max(.55f, peak*13.f);
-				nvgMoveTo(vg,left+4.5f+x,y-h);
-				nvgLineTo(vg,left+4.5f+x,y+h);
+				auto peak = [&](unsigned ch) {
+					if (ch > view->channel.size()) return 0.f;
+					const auto& data = ch ? view->channel[ch-1] : view->peaks;
+					return *std::max_element(data.begin()+first, data.begin()+end);
+				};
+				auto line = [&](float center, float h) {
+					h = std::max(.55f, h);
+					nvgMoveTo(vg,left+4.5f+x,center-h);
+					nvgLineTo(vg,left+4.5f+x,center+h);
+				};
+				auto r = routes[i];
+				float l = peak(r.left), right = peak(r.right);
+				if (r.dual) {
+					line(y-7.f, l*6.f);
+					line(y+7.f, right*6.f);
+				} else line(y, std::max(l,right)*13.f);
 			}
 			nvgStrokeColor(vg, ink);
 			nvgStrokeWidth(vg, 1.f);

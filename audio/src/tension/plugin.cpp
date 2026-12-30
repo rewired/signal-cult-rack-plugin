@@ -371,4 +371,3 @@ struct Panel : sc::ui::CvBankPanel {
 void registerTension(rack::Plugin* plugin) {
     plugin->addModel(rack::createModel<tension::Tension, tension::Panel>("Tension"));
 }
-

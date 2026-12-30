@@ -29,9 +29,9 @@ constexpr const char* tip[] = {"Magnetic pickup",
                                "Motor noise only",
                                "Pickup mix and motor noise",
                                "Speed (750 RPM/V)",
-                               "Shaft angle / 128",
+                               "Geared shaft phase",
                                "Kinetic energy",
-                               "One pulse per 128 turns"};
+                               "One pulse per geared cycle"};
 constexpr float initial[] = {-1, 0, 66, 54, 9, 0, 0, 38, 12, 24, 46, 62, 18, 38};
 enum Jack { Key = Count, Run, Reset, Reverse, GapCV, BarsCV, WidthCV, AngleCV };
 constexpr const char* jack[] = {"V/OCT", "RUN", "RST", "REV"};
@@ -49,6 +49,8 @@ enum {
     Angle,
     AngleDepth,
     Scan,
+    Turns,
+    Cycles,
     Params
 };
 constexpr const char* modes[] = {"SERVO", "FREE", "COAST"};
@@ -88,6 +90,8 @@ struct Rotor : sc::ui::CvBankModule {
     std::atomic<float> speed{0}, angle{0}, energy{0};
     std::atomic<int> state{0}, active{1}, viewed{0};
     Rate rate;
+    int lastTurns = 128, lastCycles = 1;
+    double gearRatio = 1. / 128;
     float sampleRate = 48000;
     struct Readout {
         std::atomic<float> torque{0}, load{0}, drive{0}, resistance{0}, brake{0}, rpm{0};
@@ -111,6 +115,16 @@ struct Rotor : sc::ui::CvBankModule {
     std::atomic<float> shownDuty{.5f};
     std::atomic<int> shownBars{8};
     int channels = 0, skip = 0;
+    int turns() {
+        float v = params[Turns].getValue();
+        return std::isfinite(v) ? int(std::clamp(v, 1.f, 128.f) + .5f) : 128;
+    }
+    int cycles() {
+        return 1 + choice(params[Cycles].getValue() - 1.f, 15);
+    }
+    std::string ratioLabel() {
+        return cycles() == 1 ? string::f("/%d", turns()) : string::f("%d:%d", cycles(), turns());
+    }
     int poles() { return 2 << choice(params[Poles].getValue(), 5); }
     static float range(int i) { return i == Pitch ? 5 : 100; }
     static float low(int i) { return i <= Fine ? -range(i) : 0; }
@@ -118,6 +132,12 @@ struct Rotor : sc::ui::CvBankModule {
     Operation operation() { return static_cast<Operation>(choice(params[DriveMode].getValue(), 2)); }
     Rotor() {
         config(Params, AngleCV + 1, Taps, 0);
+        auto* turns = configParam(Turns, 1, 128, 128, "Gearbox input", " turns");
+        turns->snapEnabled = true;
+        turns->randomizeEnabled = false;
+        auto* cycles = configParam(Cycles, 1, 16, 1, "Gearbox output", " cycles");
+        cycles->snapEnabled = true;
+        cycles->randomizeEnabled = false;
         configSwitch(Scan, 0, 1, 0, "Optical scan at rest", {"Off", "On"})->randomizeEnabled = false;
         configParam(Angle, -180, 180, 0, "IR receiver angle", " deg");
         configInput(AngleCV, "IR receiver angle CV");
@@ -215,6 +235,13 @@ struct Rotor : sc::ui::CvBankModule {
             if (i < Rpm && outputs[i].isConnected())
                 mask |= bit(i);
         }
+        const int division = turns();
+        const int multiplication = cycles();
+        if (division != lastTurns || multiplication != lastCycles) {
+            lastCycles = multiplication;
+            lastTurns = division;
+            gearRatio = double(multiplication) / division;
+        }
         const int pickup = poles();
         auto type = design();
         auto op = operation();
@@ -289,7 +316,7 @@ struct Rotor : sc::ui::CvBankModule {
             }
             v.motor.tick(rate, v.reverse.isHigh() ? -v.hz : v.hz, enabled, p, pickup, mask, type, op,
                          .5f + 4.5f * float(p[Count]), 1 + int(.5f + 63.f * float(p[Count + 1])),
-                         .05 + .9 * p[Count + 2], p[Count + 3] - .5, scan);
+                         .05 + .9 * p[Count + 2], p[Count + 3] - .5, scan, gearRatio);
             bool capture = v.afterSwitch > 0 && --v.afterSwitch == 0;
             if (c == view && (capture || skip == 63)) {
                 int reason = m.rps == 0 && scan && m.scanning                ? 11
@@ -349,7 +376,7 @@ void plot(NVGcontext* vg, Rotor* m) {
     text(14, string::f("%d BARS", bars), 9, dim, 89);
     text(28, string::f("%.1f%%", 100 * duty), 9, ink, 89);
     text(40, "IR", 8, dim, 89);
-    text(63, "/128", 8, dim, 89);
+    text(63, m ? m->ratioLabel() : "/128", 8, dim, 89);
     text(51, string::f("%.1f deg", 360 * receiver), 9, accent, 89);
     nvgSave(vg);
     nvgTranslate(vg, 35, 36);
@@ -571,8 +598,68 @@ struct Panel : sc::ui::CvBankPanel {
                             APP->history->push(action);
                         }));
                 }
+                if (param == Poles) {
+                    menu->addChild(new ui::MenuSeparator);
+                    addGearbox(menu, m);
+                }
             };
             addChild(field);
+        }
+    }
+    static void addGearbox(ui::Menu* menu, Rotor* m) {
+        menu->addChild(createMenuLabel("Gearbox (PHASE + INDEX)"));
+        for (int param : {Turns, Cycles}) {
+            const bool input = param == Turns;
+            menu->addChild(createSubmenuItem(
+                input ? "Motor turns" : "Output cycles", std::to_string(input ? m->turns() : m->cycles()),
+                [id = m->id, param, input](ui::Menu* sub) {
+                    auto* r = sc::findModule<Rotor>(id);
+                    if (!r)
+                        return;
+                    const double scale = std::abs(r->speed.load()) *
+                                         (input ? r->cycles() : 1. / r->turns());
+                    auto item = [id, param, input, scale](ui::Menu* dest, int n) {
+                        double hz = input ? scale / n : scale * n;
+                        dest->addChild(createCheckMenuItem(
+                            std::to_string(n), string::f("%.3f Hz", hz),
+                            [id, param, n] {
+                                auto* mod = sc::findModule<Rotor>(id);
+                                return mod && (param == Turns ? mod->turns() : mod->cycles()) == n;
+                            },
+                            [id, param, n] {
+                                auto* mod = sc::findModule<Rotor>(id);
+                                if (!mod)
+                                    return;
+                                auto* q = mod->getParamQuantity(param);
+                                if (q->getValue() == n)
+                                    return;
+                                auto* a = new history::ParamChange;
+                                a->name = "set gearbox ratio";
+                                a->moduleId = id;
+                                a->paramId = param;
+                                a->oldValue = q->getValue();
+                                a->newValue = n;
+                                q->setValue(float(n));
+                                APP->history->push(a);
+                            }));
+                    };
+                    sub->addChild(createMenuLabel("Rate at menu open"));
+                    if (!input) {
+                        for (int n = 1; n <= 16; ++n)
+                            item(sub, n);
+                        return;
+                    }
+                    for (int n : {1, 2, 4, 8, 16, 32, 64, 128})
+                        item(sub, n);
+                    sub->addChild(createMenuLabel("All motor turns"));
+                    for (int first = 1; first <= 128; first += 16) {
+                        sub->addChild(createSubmenuItem(string::f("%d - %d", first, first + 15), "",
+                            [first, item](ui::Menu* group) {
+                                for (int n = first; n < first + 16; ++n)
+                                    item(group, n);
+                            }));
+                    }
+                }));
         }
     }
     void appendContextMenu(ui::Menu* menu) override {
@@ -581,6 +668,7 @@ struct Panel : sc::ui::CvBankPanel {
         sc::addAccentMenu(menu, m);
         if (!m)
             return;
+        addGearbox(menu, m);
         menu->addChild(createCheckMenuItem(
             "Optical scan at rest", "",
             [id = m->id] {

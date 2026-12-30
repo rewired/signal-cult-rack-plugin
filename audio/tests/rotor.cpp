@@ -10,6 +10,49 @@ void valid(const Motor& m) {
     for (double v : m.out)
         assert(std::isfinite(v) && std::abs(v) <= 10);
 }
+void gearbox(int fs) {
+    Rate rate(fs);
+    auto step = [&](Motor& m, double ratio, int dir) {
+        m.tick(rate, dir * 1000., true, normal.data(), 8, 0, Design::Flux, Operation::Servo,
+               2., 8, .5, 0., false, ratio);
+    };
+    for (int dir : {-1, 1}) {
+        Motor m;
+        // Every integer gear combination, including shifts across the wrap.
+        m.rps = dir * 125.;
+        double expected = 0;
+        for (int n = 1; n <= 128; ++n) {
+            for (int k = 1; k <= 16; ++k) {
+                step(m, double(k) / n, dir);
+                expected += m.rps * k / (fs * double(n));
+                assert(std::abs(std::remainder(m.gear - expected, 1.)) < 1e-10);
+                assert(std::abs(m.out[Phase] - (10 * m.gear - 5)) < 1e-10);
+            }
+        }
+        m = Motor{};
+        m.rps = dir * 125.;
+        int count = 0;
+        bool high = false;
+        for (int i = 0; i < fs + fs / 4000; ++i) {
+            step(m, 16., dir);
+            if (!i)
+                assert(!m.out[Index]);
+            if (m.out[Index] && !high)
+                ++count;
+            high = m.out[Index] > 0;
+        }
+        assert(count == 2000);
+        m = Motor{};
+        m.rps = dir * 16.;
+        count = 0;
+        for (int i = 0; i < fs + fs / 20; ++i) {
+            m.tick(rate, dir * 128., true, normal.data(), 8, 0, Design::Flux, Operation::Servo,
+                   2., 8, .5, 0., false, 1. / 16);
+            count += m.out[Index] > 0;
+        }
+        assert(count == rate.pulseSamples);
+    }
+}
 void tracking(int fs) {
     Rate rate(fs);
     Settings p = normal;
@@ -405,6 +448,7 @@ int main(int argc, char** argv) {
         optics(fs);
         designs(fs);
         tracking(fs);
+        gearbox(fs);
         levels(fs);
     }
     stress();

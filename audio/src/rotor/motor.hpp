@@ -252,7 +252,7 @@ struct Motor {
     void tick(const Rate& rate, double target, bool run, const double* p, int poles = 8,
               unsigned mask = allAudio, Design design = Design::Flux, Operation op = Operation::Servo,
               double gapMm = 2., int bars = 8, double duty = .5, double receiverTurns = 0,
-              bool scanStopped = false) {
+              bool scanStopped = false, double gearRatio = 1. / 128) {
         const int model = static_cast<int>(design);
         const auto& spec = profiles[model];
         const double dt = rate.dt;
@@ -323,8 +323,13 @@ struct Motor {
         stall = run && rps == 0 && goal != 0;
         double inc = rps * dt;
         bool strike = advance(shaft, inc, impactArmed);
-        if (advance(gear, inc / 128, armed))
+        // Change velocity only. Shifting never moves a resting gear or retriggers INDEX.
+        if (advance(gear, inc * gearRatio, armed))
             pulse = rate.pulseSamples;
+        // Re-arming at half a cycle guarantees a low interval, including
+        // acceleration or shifting up while a 1 ms pulse is still high.
+        else if (armed)
+            pulse = 0;
         out[Index] = pulse ? 10 : 0;
         if (pulse)
             --pulse;

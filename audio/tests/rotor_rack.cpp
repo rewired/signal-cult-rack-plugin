@@ -70,6 +70,12 @@ int main() {
         m.inputs[Run].setVoltage(0);
         run(128);
         assert(m.state == 8);
+        static_assert(Turns == 41 && Cycles == 42);
+        assert(m.turns() == 128 && m.cycles() == 1);
+        m.params[Turns].setValue(2);
+        m.params[Cycles].setValue(3);
+        run(1);
+        assert(m.gearRatio == 1.5 && m.ratioLabel() == "3:2");
         m.params[Scan].setValue(1);
         auto saved = m.paramsToJson();
         Rotor restored;

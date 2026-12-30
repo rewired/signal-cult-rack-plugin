@@ -34,6 +34,8 @@ indirectly heated ECC83. Parameter 13 defaults to 6P1. Parameter 12 retains
 the 6P1 circuit setting. A type change preserves normalized controls,
 resets capacitor state and interpolates from the last audio sample for 5 ms.
 
+### A — original ECC83
+
 [JJ ECC83S](https://www.jj-electronic.com/images/stories/product/preamplifying_tubes/pdf/ecc83s.pdf)
 provides the capacitances, typical rating and plate curves. The current
 law extends the [Koren form](https://www.dafx.de/paper-archive/2010/DAFx10/MacakSchimmel_DAFx10_P12.pdf)
@@ -52,6 +54,46 @@ signal by six before LEVEL. This is a fixed gain adjustment. The plate
 lookup clamps to 0–300 V and grid to −6 through +2 V. Positive grid
 current uses an estimated square law. The heater stays warm. No hum,
 mechanical pickup or section mismatch is modeled.
+
+### B — coupled ECC83
+
+Parameter 14 selects A (0) or B (1, default). For a patch made before
+parameter 14 existed, select A to recall the previous sound. Parameter
+15 selects matched RSD-1 sections (0) or deterministic pairs (1–8).
+Both sections in a pair mix currents from the same two fitted specimens
+with slightly different weights. These weights are a design choice,
+not a measured production distribution.
+
+[Dempwolf and Zölzer, DAFx 2011](https://www.dafx.de/paper-archive/2011/Papers/76_e.pdf)
+provide the RSD-1, RSD-2 and EHX-1 fits in Table 1. We tabulate the
+softened power laws of equations 10–12 at 256 intervals per volt, clamped
+to −8 through +12 V of effective drive. Plate current is cathode current
+minus grid current with a zero floor outside the forward region. We omit
+the numerical leakage offset across the 1 MΩ return and keep A's JJ
+capacitances and external circuit. RSD-1 draws 18.76 µA at zero grid
+voltage. A draws zero there. Changing the fit also changes plate gain.
+
+#### Blocking test
+
+Build and run `tests/ecc83.cpp` with C++17 from audio. At 96 kHz we use
+the 4 V peak and three frequencies of Figure 9. We choose a rectangular
+10 ms burst followed by 200 ms silence. Output is buffered plate AC
+before Rack scaling. Shift is the extra voltage stored across the input
+capacitor at burst end. Both models recover to within 1 mV by 200 ms.
+
+| Hz | A min/max V | B min/max V | Peak grid µA A/B | Shift V A/B |
+|---:|---:|---:|---:|---:|
+| 500 | −99.9 / 92.3 | −97.6 / 81.3 | 50.97 / 55.57 | 1.710 / 1.897 |
+| 1000 | −101.8 / 91.2 | −99.6 / 80.1 | 57.82 / 63.43 | 1.758 / 1.948 |
+| 2000 | −102.9 / 90.5 | −100.7 / 79.4 | 61.92 / 68.11 | 1.777 / 1.967 |
+
+Figure 9 shows a roughly −100 V first trough and a smaller positive
+peak at 500 Hz. B reproduces this asymmetry more strongly. At 1 and
+2 kHz the plotted excursions look more symmetric than B. Figure 8
+uses cathode self-bias and omits our input coupling capacitor. Neither
+the exact envelope nor raw traces are available here. This checks scale
+and polarity only. The charge shifts are predictions of our fixed-bias
+stage and cannot establish hardware accuracy or a lower waveform error.
 
 ## B — calibrated 6P1
 

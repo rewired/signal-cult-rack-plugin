@@ -10,9 +10,10 @@ int main() {
     contextSet(&ctx);
     {
         HotCathode m;
-        for (int model : {0, 1, 2}) {
-            m.params[tubeType].setValue(model == 2);
-            m.params[Supply].setValue(model == 2 ? 2.f/3 : defaults[Supply]);
+        for (int model : {0, 1, 2, 3}) {
+            m.params[gridModel].setValue(model == 3);
+            m.params[tubeType].setValue(model >= 2);
+            m.params[Supply].setValue(model >= 2 ? 2.f/3 : defaults[Supply]);
             m.params[HotCathode::ModelSelect].setValue(model ? 1 : 0);
             m.params[Bias].setValue(model ? defaults[Bias] : 2.5f / 3.3f);
             for (float rate : {44100.f, 48000.f, 96000.f, 192000.f}) {
@@ -67,6 +68,8 @@ int main() {
             }
         }
         for (int i = 0; i < 8192; ++i) {
+            m.params[specimenSeed].setValue((i / 91) % 9);
+            m.params[gridModel].setValue((i / 173) % 2);
             m.params[tubeType].setValue((i / 317) % 2);
             m.params[Mix].setValue(1);
             m.inputs[m.Left].setVoltage(5.f * std::sin(i * .07));

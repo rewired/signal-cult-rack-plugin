@@ -1,6 +1,6 @@
 #include "../shared/plugin.hpp"
 #include "../tubes/calibrated.hpp"
-#include "../tubes/ecc83.hpp"
+#include "../tubes/ecc83_coupled.hpp"
 #include <type_traits>
 #include <sc/ui.hpp>
 #include <sc/passive_display.hpp>
@@ -15,6 +15,7 @@ static constexpr float range[] = {6, 3.3f, 230, 25, 2, 100};
 static constexpr float offset[] = {0, 0, 100, 5, 0, 0};
 static constexpr const char* units[] = {"x", " V", " kOhm", " V", "x", "%"};
 
+constexpr int gridModel = 2 * Count + 2, specimenSeed = gridModel + 1;
 constexpr int tubeType = 2 * Count + 1;
 static constexpr float valveRange[] = {6, 4, 78, 150, 2, 100};
 static constexpr float valveOffset[] = {0, -4, 22, 150, 0, 0};
@@ -36,6 +37,7 @@ struct TubeQuantity : engine::ParamQuantity {
 
 struct Channel {
     tubes::ECC83Circuit valve;
+    tubes::CoupledCircuit coupled;
     tubes::BasicCircuit reference;
     tubes::CalibratedCircuit fitted;
     dsp::Upsampler<2, 16> up;
@@ -46,6 +48,7 @@ struct Channel {
     float dc = 0, light = 0;
     void reset() {
         valve = {};
+        coupled = {};
         reference = {};
         fitted = {};
         up.reset();
@@ -59,7 +62,8 @@ struct Channel {
         float dry = delay[head];
         delay[head] = x;
         head = (head + 1) % 15;
-        constexpr bool ecc = std::is_same_v<Stage, tubes::ECC83Circuit>;
+        constexpr bool ecc = std::is_same_v<Stage, tubes::ECC83Circuit> ||
+                             std::is_same_v<Stage, tubes::CoupledCircuit>;
         typename Stage::Settings s;
         if constexpr (ecc)
             s = {physical(Supply, v[Supply], true), physical(Bias, v[Bias], true),
@@ -86,6 +90,7 @@ struct HotCathode : sc::ui::CvBankModule {
     enum { Left = Count, Right };
     enum { PlateA, PlateB, GridA, GridB, GlowA, GlowB, OutR, OutL, Outputs };
     enum { ModelSelect = 2 * Count };
+    int seed = -1;
     bool original = false, valve = false;
     float transition = 1, previous[2]{}, anchor[2]{};
     bool ecc() { return params[tubeType].getValue() >= .5f; }
@@ -95,7 +100,10 @@ struct HotCathode : sc::ui::CvBankModule {
     int frame = 0;
     bool started = false;
     HotCathode() {
-        config(tubeType + 1, Count + 2, Outputs, 0);
+        config(specimenSeed + 1, Count + 2, Outputs, 0);
+        configSwitch(gridModel, 0, 1, 1, "ECC83 circuit", {"A - Original", "B - Coupled"});
+        configSwitch(specimenSeed, 0, 8, 0, "Specimen seed",
+                     {"0 - Matched", "1", "2", "3", "4", "5", "6", "7", "8"});
         configSwitch(tubeType, 0, 1, 0, "Tube type", {"6P1", "ECC83 / 12AX7"});
         configSwitch(ModelSelect, 0, 1, 1, "Circuit", {"A - Original", "B - Calibrated"});
         setDefaultAccent(sc::ProductId::Audio);
@@ -140,13 +148,17 @@ struct HotCathode : sc::ui::CvBankModule {
     void process(const ProcessArgs& args) override {
         bool selectValve = ecc();
         bool selectA = !selectValve && params[ModelSelect].getValue() < .5f;
-        if (selectA != original || selectValve != valve) {
+        float value = params[specimenSeed].getValue();
+        int selected = selectValve && params[gridModel].getValue() >= .5f
+            ? (std::isfinite(value) ? int(std::clamp(value, 0.f, 8.f) + .5f) : 0) : -1;
+        if (selected != seed || selectA != original || selectValve != valve) {
             bool ramp = started;
             clear();
             if (ramp) {
                 transition = 0;
                 std::copy_n(previous, 2, anchor);
             }
+            seed = selected;
             valve = selectValve;
             original = selectA;
         }
@@ -160,6 +172,10 @@ struct HotCathode : sc::ui::CvBankModule {
             if (!frame)
                 live[i].store(smoothed[i], std::memory_order_relaxed);
         }
+        if (!started && seed >= 0)
+            for (int i = 0; i < 2; ++i)
+                channels[i].coupled.stage = tubes::TriodeStage<tubes::CoupledECC83>(
+                    tubes::CoupledECC83::section(seed, i));
         started = true;
         transition = std::min(1.f, transition + 200.f * args.sampleTime);
         float left = inputs[Left].getVoltage();
@@ -168,7 +184,8 @@ struct HotCathode : sc::ui::CvBankModule {
             tubes::OperatingPoint pt{};
             auto& ch = channels[i];
             x = std::isfinite(x) ? std::clamp(x, -12.f, 12.f) : 0.f;
-            float y = valve ? ch.tick(ch.valve, x, smoothed, args.sampleRate, pt)
+            float y = seed >= 0 ? ch.tick(ch.coupled, x, smoothed, args.sampleRate, pt)
+                          : valve ? ch.tick(ch.valve, x, smoothed, args.sampleRate, pt)
                           : original ? ch.tick(ch.reference, x, smoothed, args.sampleRate, pt)
                                : ch.tick(ch.fitted, x, smoothed, args.sampleRate, pt);
             if (transition < 1)
@@ -216,6 +233,11 @@ struct Panel : sc::ui::CvBankPanel {
         submenu(tubeType);
         if (!static_cast<HotCathode*>(module)->ecc())
             submenu(HotCathode::ModelSelect);
+        else {
+            submenu(gridModel);
+            if (module->params[gridModel].getValue() >= .5f)
+                submenu(specimenSeed);
+        }
     }
     explicit Panel(HotCathode* m) {
         setModule(m);

@@ -40,7 +40,7 @@ struct MountedECC83 : ECC83 {
     }
 };
 
-struct ECC83Circuit {
+template <class Device> struct ValveCircuit {
     struct Settings {
         double supply = 250, bias = -1.3, load = 100e3;
     };
@@ -48,7 +48,7 @@ struct ECC83Circuit {
         double audio;
         OperatingPoint tube;
     };
-    TriodeStage<MountedECC83> stage{};
+    TriodeStage<Device> stage{};
     double inputCap = 0, outputCap = 0;
     bool ready = false;
     Sample process(Settings s, double input, double rate) noexcept {
@@ -76,4 +76,5 @@ struct ECC83Circuit {
         return {pt.plate - outputCap, pt};
     }
 };
+using ECC83Circuit = ValveCircuit<MountedECC83>;
 } // namespace tubes

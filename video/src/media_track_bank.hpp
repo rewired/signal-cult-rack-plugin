@@ -83,6 +83,26 @@ struct TrackBank {
 		std::lock_guard<std::mutex> lock(mutex);
 		return paths;
 	}
+	// Splits and copies add outputs for a running decoder. Preserve its pages,
+	// transport revision and any waveform scan still in progress.
+	void share(int row, const Layout& next) {
+		{
+			std::lock_guard<std::mutex> lock(mutex);
+			if (paths[row].empty() || paths[row] != next.paths[row]) return;
+			const int source = lanes[row].source.load();
+			if (!loading && !failed && lanes[source].audio.status == ClipAudio::Status::Ready) {
+				for (int i = 0; i < count; ++i) {
+					if (i != row && (!paths[i].empty() || next.paths[i] != paths[row])) continue;
+					paths[i] = paths[row];
+					views[i] = views[source];
+					lanes[i].route = routes[i] = next.routes[i];
+					lanes[i].source = source;
+				}
+				return;
+			}
+		}
+		apply(next);
+	}
 	void apply(const Layout& next) { replace(next.paths, next.routes); }
 	void replace(const Paths& next) { replace(next, Routes{}); }
 	void replace(const Paths& next, const Routes& mapping) {
@@ -161,8 +181,8 @@ struct TrackBank {
 				}
 				std::lock_guard<std::mutex> lock(mutex);
 				if (revision == job)
-					for (int j = i; j < count; ++j)
-						if (next[j] == next[i]) views[j] = info;
+					for (int j = 0; j < count; ++j)
+						if (paths[j] == next[i]) views[j] = info;
 			}
 			// Start all stems together once every valid first page is available.
 			for (int i = 0; i < count && revision == job; ++i) {
@@ -187,8 +207,8 @@ struct TrackBank {
 				if (!scan(readers[i], *info, job)) info->error = "Waveform unavailable";
 				std::lock_guard<std::mutex> lock(mutex);
 				if (revision == job)
-					for (int j = i; j < count; ++j)
-						if (next[j] == next[i]) views[j] = info;
+					for (int j = 0; j < count; ++j)
+						if (paths[j] == next[i]) views[j] = info;
 			}
 		}
 	}

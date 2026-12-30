@@ -48,12 +48,16 @@ struct MediaTracks : StyledModule {
 		const bool active = t.duration > 0. && !bank.loading && t.revision == bank.revision;
 		for (int i = 0; i < TrackBank::count; ++i) {
 			auto& lane = bank.lanes[i];
-			auto& sample = samples[lane.source.load()];
 			const double at = std::max(0., t.position - (t.reverse ? 1. / lane.audio.sampleRate() : 0.));
 			if (active && at < lane.seconds.load(std::memory_order_relaxed)) {
 				lane.audio.prefetchLoop(t.loop < 0. ? -1. : std::max(0., t.loop - (t.reverse ? 1. / lane.audio.sampleRate() : 0.)));
-				lane.audio.read(at, sample);
+				lane.audio.read(at, samples[i]);
 			}
+		}
+		// A later row can feed an earlier jack immediately after a split.
+		for (int i = 0; i < TrackBank::count; ++i) {
+			auto& lane = bank.lanes[i];
+			const auto& sample = samples[lane.source.load()];
 			const auto route = lane.route.load();
 			outputs[2*i].setVoltage(t.audible ? route.voltage(sample, false) : 0.f);
 			outputs[2*i+1].setVoltage(t.audible ? route.voltage(sample, true) : 0.f);

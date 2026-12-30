@@ -102,6 +102,25 @@ int main(int argc, char** argv) {
 				}
 			}
 		}
+		TrackBank::Paths single{};
+		single[6] = file.u8string();
+		bank.replace(single);
+		for (int k=0; k<2000 && bank.loading; ++k) std::this_thread::sleep_for(2ms);
+		auto revision = bank.revision.load();
+		auto split = bank.layout();
+		check(split.split(6,16,true), "Split from later row");
+		bank.share(6, split);
+		check(!bank.loading && bank.revision == revision && bank.lanes[0].source == 6 &&
+			bank.lanes[0].route.load().left == 3 && bank.lanes[6].audio.read(0.,sample), "Live split");
+		bool complete = false;
+		for (int k=0; k<2000; ++k) {
+			std::this_thread::sleep_for(2ms);
+			std::lock_guard<std::mutex> lock(bank.mutex);
+			if (!bank.views[6]) continue;
+			complete = bank.views[0] == bank.views[6];
+			break;
+		}
+		check(complete, "Shared overview after live split");
 		TrackBank::Layout state;
 		state.paths[4]="keep";
 		state.paths[1]="split";

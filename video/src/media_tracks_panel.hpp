@@ -84,7 +84,7 @@ struct MediaTracksPanel : Panel {
 						auto next = tracks->bank.layout();
 						if (!next.split(i, n, mono)) { notice = "Not enough empty tracks"; return; }
 						notice.clear();
-						tracks->bank.apply(next);
+						tracks->bank.share(i, next);
 					}));
 			}
 		}
@@ -115,7 +115,7 @@ struct MediaTracksPanel : Panel {
 			next.paths[j] = next.paths[i];
 			next.routes[j] = next.routes[i];
 			notice.clear();
-			tracks->bank.apply(next);
+			tracks->bank.share(i, next);
 		}));
 		menu->addChild(new ui::MenuSeparator);
 	}

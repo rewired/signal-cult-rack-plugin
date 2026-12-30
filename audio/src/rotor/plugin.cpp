@@ -91,7 +91,7 @@ struct VisualFrame {
     int64_t source = -1, frame = -2;
     float cv[8]{};
     int voices = 0;
-    float wave[16]{};
+    double phase[16]{};
 };
 struct GearMessage {
     bool visual = false;
@@ -360,7 +360,7 @@ struct Rotor : sc::ui::CvBankModule {
                          .5f + 4.5f * float(p[Count]), 1 + int(.5f + 63.f * float(p[Count + 1])),
                          .05 + .9 * p[Count + 2], p[Count + 3] - .5, scan, gearRatio);
             if (wave)
-                frame->wave[c] = 5.f * sine(m.gear);
+                frame->phase[c] = m.gear;
             if (frame && c == view) {
                 auto* cv = frame->cv;
                 cv[0] = float(m.gear * 10);
@@ -506,14 +506,20 @@ struct Gearbox : sc::ui::CvBankModule {
     std::atomic<float> speed{0};
     VisualFrame visualFrames[2];
     void sendOutputs(const VisualFrame* data) {
-        auto& wave = outputs[1];
-        if (wave.isConnected()) {
+        // Both jacks use the same shaft sample, including during reversals.
+        for (int i = 1; i <= 2; ++i) {
+            auto& wave = outputs[i];
+            if (!wave.isConnected())
+                continue;
             const int n = data ? data->voices : 0;
             wave.setChannels(std::max(1, n));
-            if (n)
-                wave.writeVoltages(data->wave);
-            else
+            if (!n) {
                 wave.setVoltage(0.f);
+                continue;
+            }
+            const double offset = i == 2 ? .25 : 0.;
+            for (int c = 0; c < n; ++c)
+                wave.setVoltage(5.f * sine(data->phase[c] + offset), c);
         }
         auto& out = outputs[0];
         if (!out.isConnected())
@@ -523,7 +529,8 @@ struct Gearbox : sc::ui::CvBankModule {
             out.setVoltage(data ? data->cv[i] : 0.f, i);
     }
     Gearbox() {
-        config(4, 2, 2, 0);
+        config(4, 2, 3, 0);
+        configOutput(2, "Geared cosine (±5 V per voice, +90° shaft angle)");
         configOutput(1, "Geared sine (±5 V per voice)");
         configOutput(0, "Display voice: phase, RPM, energy, bars, width, IR angle, gap, poles");
         leftExpander.producerMessage = &visualFrames[0];
@@ -560,7 +567,7 @@ struct Gearbox : sc::ui::CvBankModule {
         auto& port = left->rightExpander;
         auto* msg = static_cast<GearMessage*>(port.producerMessage);
         bool visual = outputs[0].isConnected();
-        bool wave = outputs[1].isConnected();
+        bool wave = outputs[1].isConnected() || outputs[2].isConnected();
         *msg = {visual, id, args.frame, value(0), value(1), wave};
         if (visual || wave) {
             const auto* data = static_cast<const VisualFrame*>(leftExpander.consumerMessage);
@@ -583,7 +590,7 @@ struct GearPanel : sc::ui::CvBankPanel {
         addPanelScrews(*this, m);
         auto* chrome = addPanelBrand(*this, pluginInstance, "gearbox", 20, 0, true, "SIGNAL CULT AUDIO");
         auto* d = new PassiveDisplay;
-        d->box = {{12, 50}, {126, 151}};
+        d->box = {{12, 50}, {126, 140}};
         d->plot = [m](NVGcontext* vg, math::Vec) {
             bool link = m && m->linked.load() && !m->isBypassed();
             int a = m ? m->value(0) : 128, b = m ? m->value(1) : 1;
@@ -598,18 +605,21 @@ struct GearPanel : sc::ui::CvBankPanel {
                 nvgText(vg, 63, y, s.c_str(), nullptr);
             };
             text(18, link ? "ROTOR LINKED" : "ROTOR LEFT", 10, link ? accent : dim);
-            text(53, string::f("%d : %d", b, a), 25, accent);
-            text(78, "CYCLES / TURNS", 9, dim);
-            text(104, link ? string::f("%.3f Hz", hz) : "-- Hz", 16, nvgRGB(230, 239, 238));
-            text(131, link ? string::f("%.1f / min", std::abs(hz) * 60) : "-- / min", 13, dim);
+            text(49, string::f("%d : %d", b, a), 25, accent);
+            text(72, "CYCLES / TURNS", 9, dim);
+            text(98, link ? string::f("%.3f Hz", hz) : "-- Hz", 16, nvgRGB(230, 239, 238));
+            text(122, link ? string::f("%.1f / min", std::abs(hz) * 60) : "-- / min", 13, dim);
 
         };
         addChild(d);
-        chrome->addChild(new SectionCard({12, 205}, {126, 33}, SectionCard::Kind::Output));
-        chrome->addChild(new Caption({14, 215.5f}, {30, 12}, "SIN", 9, true));
-        addOutput(createOutputCentered<OutputPort>({57, 221.5f}, m, 1));
-        chrome->addChild(new Caption({77, 215.5f}, {30, 12}, "VIS", 9, true));
-        addOutput(createOutputCentered<OutputPort>({120, 221.5f}, m, 0));
+        chrome->addChild(new SectionCard({12, 194}, {126, 44}, SectionCard::Kind::Output));
+        constexpr const char* labels[] = {"SIN", "COS", "VIS"};
+        constexpr int ports[] = {1, 2, 0};
+        for (int i = 0; i < 3; ++i) {
+            float x = 33.f + 42.f * i;
+            chrome->addChild(new Caption({x - 20, 196}, {40, 12}, labels[i], 9, true));
+            addOutput(createOutputCentered<OutputPort>({x, 222}, m, ports[i]));
+        }
         chrome->addChild(new SectionCard({12, 242}, {126, 96}, SectionCard::Kind::Cv, 2));
         for (int i = 0; i < 2; ++i) {
             float y = 266 + i * 48;

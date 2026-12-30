@@ -1,6 +1,8 @@
-# Triode stage reference model
+# Hot Cathode circuit models
 
 [Signal Cult for VCV Rack](https://docs.signal-cult.works/)
+
+See [power stages and dynamic tests](power.md) for EL84, 6V6GT, EL34, KT88 and 300B.
 
 The triode stage provides a numerical reference for Audio development. Hot Cathode uses the buffered circuit described below.
 

@@ -209,7 +209,7 @@
     {
       "slug": "HotCathode",
       "name": "Hot Cathode",
-      "description": "Stereo 6P1 or ECC83 / 12AX7 twin triode with variable bias, plate load and supply",
+      "description": "Stereo tube stages with 6P1, ECC83, EL84, 6V6GT, EL34, KT88 and 300B",
       "tags": [
         "Distortion",
         "Effect",

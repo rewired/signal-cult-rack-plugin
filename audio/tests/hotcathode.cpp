@@ -67,6 +67,47 @@ int main() {
                 }
             }
         }
+        m.params[Mix].setValue(1);
+        for (int t=2; t<=6; ++t) {
+            m.params[tubeType].setValue(t);
+            for (int k=0;k<Count;++k) {
+                m.params[k].setValue(defaults[k]);
+                auto* q=m.getParamQuantity(k);
+                q->setDisplayValue(q->getDisplayValue());
+                assert(std::abs(m.params[k].getValue()-defaults[k])<1e-5);
+            }
+            for (int pair=0;pair<=1;++pair) {
+                m.params[Topology].setValue(pair);
+                m.inputs[m.Right].channels=0;
+                m.clear();
+                double power=0;
+                auto start=std::chrono::steady_clock::now();
+                for(int i=0;i<48000;++i) {
+                    m.inputs[m.Left].setVoltage(5.f*std::sin(.057*i));
+                    m.process({48000,1.f/48000,i});
+                    float a=m.outputs[m.OutL].getVoltage();
+                    assert(a==m.outputs[m.OutR].getVoltage());
+                    power+=a*a;
+                }
+                double elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+                printf("Type %d PP %d %.2f%% core %.3f Vrms\n",t,pair,elapsed*100,std::sqrt(power/48000));
+                assert(power>1000 && power<48e5);
+            }
+            for(int i=0; i<16384; ++i) {
+                m.params[Stereo].setValue((i/3000)%3);
+                m.params[Wiring].setValue((i/1300)%3);
+                m.params[Monitor].setValue((i/500)%4);
+                m.inputs[Supply].channels=(i/600)%2;
+                m.params[Supply+Count].setValue(1);
+                m.inputs[Supply].setVoltage(i%413==0 ? NAN : 9.f*std::cos(.063*i));
+                m.inputs[m.Left].setVoltage(i%241==0 ? NAN : 10.f*std::sin(.071*i));
+                m.inputs[m.Right].channels=(i/121)%2;
+                m.inputs[m.Right].setVoltage(0);
+                m.process({44100,1.f/44100,i});
+                for(auto& o:m.outputs) assert(std::isfinite(o.getVoltage()) && std::abs(o.getVoltage())<=12);
+            }
+        }
+        m.inputs[Supply].channels=0;
         for (int i = 0; i < 8192; ++i) {
             m.params[specimenSeed].setValue((i / 91) % 9);
             m.params[gridModel].setValue((i / 173) % 2);

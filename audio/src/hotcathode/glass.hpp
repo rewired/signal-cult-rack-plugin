@@ -54,10 +54,19 @@ struct Glass {
         nvgFillPaint(vg, nvgLinearGradient(vg, x, y, x + w, y, a, b));
         nvgFill(vg);
     }
-    void bulb() {
+    void bulb(int type) {
         nvgBeginPath(vg);
         nvgMoveTo(vg, 120, 10);
         nvgBezierTo(vg, 119, 17, 91, 13, 91, 43);
+        if (type==6) {
+            nvgBezierTo(vg, 93, 79, 76, 62, 82, 123);
+            nvgQuadTo(vg, 83, 142, 103, 148);
+            nvgLineTo(vg, 143, 148);
+            nvgBezierTo(vg, 183, 132, 154, 82, 155, 43);
+            nvgBezierTo(vg, 155, 13, 127, 17, 126, 10);
+            nvgClosePath(vg);
+            return;
+        }
         nvgLineTo(vg, 91, 123);
         nvgBezierTo(vg, 91, 154, 104, 141, 103, 158);
         nvgLineTo(vg, 143, 158);
@@ -67,17 +76,24 @@ struct Glass {
         nvgBezierTo(vg, 126, 4, 120, 4, 120, 10);
         nvgClosePath(vg);
     }
-    void classic() {
+    void classic(int type) {
         fade(3, 3, 240, 181, 5, color(0x1b1b1d), color(0x0b0b0c));
         for (int i = 0; i < 80; ++i)
             line(5, 6 + i * 2.2f, 241, 6 + i * 2.2f, color(0xddd4c6, 5 + i * 7 % 6), .4f);
         if (font()) {
             nvgTextLetterSpacing(vg, 1.8f);
-            text(48, 91, 11, "ECC83", color(0xe4e0db));
-            text(198, 91, 11, "12AX7", color(0xe4e0db));
+            const char* names[] = {"","ECC83","EL84","6V6GT","EL34","KT88","300B"};
+            text(43, 91, 11, names[type], color(0xe4e0db));
+            const char* family[] = {"","12AX7","6BQ5","BEAM","6CA7","BEAM","DHT"};
+            text(203, 91, 11, family[type], color(0xe4e0db));
             nvgTextLetterSpacing(vg, 0);
         }
-        bulb();
+        nvgSave(vg);
+        const float width[]={1,1,.71f,.96f,.91f,1.33f,1.23f};
+        nvgTranslate(vg,123,0);
+        nvgScale(vg,width[type],1);
+        nvgTranslate(vg,-123,0);
+        bulb(type);
         nvgFillPaint(vg, nvgLinearGradient(vg, 0, 15, 0, 154, color(0x343233), color(0x100f10)));
         nvgFill(vg);
         nvgStrokeColor(vg, color(0xc0beba));
@@ -106,7 +122,26 @@ struct Glass {
             line(x, 147, x - i*2, 128, color(0xdbbaa0), .9f);
             line(x - i*2, 128, x - i*2, 115, color(0xb69274), .75f);
         }
-        for (int side : {-1, 1}) {
+        if (type>1) {
+            float w=type==6?28:22;
+            metal(123-w,56,2*w,59,1,color(0x282728),color(0x68676a));
+            metal(125-w,56,1.45f*w,59,1,color(0x595856),color(0x272728));
+            for (int n=-2;n<=2;n++) {
+                float x=123+n*w*.32f;
+                line(x,58,x,113,color(0xbab5a8,95),1.2f);
+                line(x+1,58,x+1,113,color(0x171719));
+                if (type==6 || n%2)
+                    for (int y=63;y<110;y+=type==5?8:12)
+                        rect(x-2,y,4,3,.6f,color(0x121212));
+            }
+            for (int side : {-1,1}) {
+                float x=123+side*(w+2);
+                metal(x-1,39,2,91,0,color(0x63564b),color(0xe0c2a3));
+                line(x,128,123+side*12,147,color(0xb69274));
+                for (int y : {47,121})
+                    line(123+side*12,y,123+side*12,y+9,color(0xe5a25e),1.4f);
+            }
+        } else for (int side : {-1, 1}) {
             float x = 123 + side*12;
             for (float dx : {-8.f, 0.f, 8.f})
                 metal(x + dx - .75f, 45, 1.5f, 80, .3f, color(0x63564b), color(0xe0c2a3));
@@ -169,10 +204,23 @@ struct Glass {
         oval(123, 152.2f, 22, 2.2f, color(0x67625a));
         oval(123, 151.7f, 21, 1.7f, color(0x212020));
         line(103, 158, 142, 158, color(0xfff8ec, 100), .5f);
+        if (type>=3) {
+            metal(88,137,70,26,3,color(0x131314),color(0x464044));
+            metal(89,137,25,26,2,color(0x151415),color(0x454246));
+            line(89,138,157,138,color(0x858280));
+            if (type==5 || type==6)
+                metal(88,156,70,6,1,color(0x646363),color(0xddd4c6));
+        }
+        nvgRestore(vg);
     }
-    void heater() {
+    void heater(int type) {
+        const float width[]={1,1,.71f,.96f,.91f,1.33f,1.23f};
+        nvgSave(vg);
+        nvgTranslate(vg,123,0);
+        nvgScale(vg,width[type],1);
+        nvgTranslate(vg,-123,0);
         for (int x : {111, 135})
-            for (int y : {60, 109}) {
+            for (int y : {type==1?60:54, type==1?109:118}) {
                 nvgBeginPath(vg);
                 nvgRect(vg, x - 13, y - 13, 26, 26);
                 nvgFillPaint(vg, nvgRadialGradient(vg, x, y, 1, 13, color(0xff7817, 165), color(0xff4b00, 0)));
@@ -180,10 +228,11 @@ struct Glass {
                 rect(x - 1, y - 1.6f, 2, 3, .7f, color(0xffac41));
                 line(x - 2, y, x + 2, y, color(0xfff6bd), 1.1f);
             }
+        nvgRestore(vg);
     }
-    void body(bool ecc) {
-        if (ecc)
-            classic();
+    void body(int type) {
+        if (type)
+            classic(type);
         else
             flat();
         for (float y : {190.f, 247.f})
@@ -231,7 +280,8 @@ struct Glass {
         }
     }
 
-    void light(float left, float right, float supply, float bias, float load, bool ecc) {
+    void light(float left, float right, float supply, float bias, float load, int type) {
+        bool ecc=type!=0;
         if (!font())
             return;
         auto ink = sc::surfacePalette(true).panelInk;
@@ -259,10 +309,10 @@ struct Glass {
             std::snprintf(str, sizeof(str), ecc ? "%.2f mA" : "%.1f uA", ecc ? u * .001f : u);
             text(mid, 219, 16, str, accent);
             for (int n = 0; n < 21; ++n)
-                rect(mid - 41 + n * 4, 232, 2.7f, 5, 0, n < u * (ecc ? .0105f : .525f) ? accent : color(0x343b3a));
+                rect(mid - 41 + n * 4, 232, 2.7f, 5, 0, n < u * (type>1 ? .000105f : ecc ? .0105f : .525f) ? accent : color(0x343b3a));
         }
         if (ecc) {
-            heater();
+            heater(type);
         } else {
             for (int y : {72, 79})
                 line(29, y, 217, y, color(0xf3edc5, 115), .45f);
@@ -275,7 +325,7 @@ struct Glass {
             float x = 46 + 77 * i;
             text(x, 262, 9, names[i], ink);
             if (i == 2)
-                std::snprintf(str, sizeof(str), "%.0f k", load);
+                std::snprintf(str, sizeof(str), type>1 ? "%.2f k" : "%.0f k", load);
             else
                 std::snprintf(str, sizeof(str), i ? "%.2f V" : "%.1f V", i ? bias : supply);
             text(x, 281, 13, str, ink);

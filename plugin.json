@@ -229,6 +229,16 @@
       "manualUrl": "https://docs.signal-cult.works/audio/rotor/#rotor"
     },
     {
+      "slug": "RotorGearbox",
+      "name": "gearbox",
+      "description": "Right-hand rotor expander for CV control of PHASE and INDEX division and multiplication",
+      "tags": [
+        "Expander",
+        "Clock modulator"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/rotor/#gearbox"
+    },
+    {
       "slug": "Dust",
       "name": "Dust",
       "description": "Triggered or free-running stereo microsound voice",

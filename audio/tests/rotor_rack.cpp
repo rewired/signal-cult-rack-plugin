@@ -76,6 +76,42 @@ int main() {
         m.params[Cycles].setValue(3);
         run(1);
         assert(m.gearRatio == 1.5 && m.ratioLabel() == "3:2");
+        Gearbox box;
+        box.id = 5;
+        box.leftExpander.module = &m;
+        m.rightExpander.module = &box;
+        box.params[0].setValue(16);
+        box.params[1].setValue(2);
+        auto send = [&] {
+            box.process({48000, 1.f / 48000, frame - 1});
+            assert(m.rightExpander.messageFlipRequested);
+            m.rightExpander.messageFlipRequested = false;
+            std::swap(m.rightExpander.producerMessage, m.rightExpander.consumerMessage);
+            run(1);
+        };
+        send();
+        assert(m.gearRatio == .125 && m.ratioLabel() == "2:16");
+        for (int i = 0; i < 2; ++i) {
+            box.inputs[i].channels = 1;
+            box.inputs[i].setVoltage(10);
+            box.params[i + 2].setValue(i ? 1 : -1);
+        }
+        send();
+        assert(m.gearRatio == 16);
+        for (auto& input : box.inputs)
+            input.setVoltage(-10);
+        send();
+        assert(m.gearRatio == 1. / 128);
+        for (auto& input : box.inputs)
+            input.setVoltage(std::numeric_limits<float>::quiet_NaN());
+        send();
+        assert(m.gearRatio == .125);
+        run(1); // stale message
+        assert(m.gearRatio == 1.5);
+        send();
+        m.rightExpander.module = nullptr;
+        run(1);
+        assert(m.gearRatio == 1.5 && m.ratioLabel() == "3:2");
         m.params[Scan].setValue(1);
         auto saved = m.paramsToJson();
         Rotor restored;

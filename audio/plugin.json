@@ -191,6 +191,13 @@
       "description": "Electromechanical oscillator with six motor designs, Servo, Free and Coast modes, bearing noise and shaft motion",
       "tags": ["Oscillator", "Noise", "Polyphonic"],
       "manualUrl": "https://docs.signal-cult.works/audio/rotor/#rotor"
+    },
+    {
+      "slug": "RotorGearbox",
+      "name": "gearbox",
+      "description": "Right-hand rotor expander for CV control of PHASE and INDEX division and multiplication",
+      "tags": ["Expander", "Clock modulator"],
+      "manualUrl": "https://docs.signal-cult.works/audio/rotor/#gearbox"
     }
   ],
   "pluginUrl": "https://github.com/rewired/signal-cult-rack/tree/main/audio",

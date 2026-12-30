@@ -85,7 +85,14 @@ struct Voice {
     int previousType = -1;
     sc::SchmittGate run, reset, reverse;
 };
+static Model *motorModel = nullptr, *gearModel = nullptr;
+struct GearMessage {
+    int64_t source = -1, frame = -2;
+    int turns = 128, cycles = 1;
+};
 struct Rotor : sc::ui::CvBankModule {
+    GearMessage inbox[2];
+    std::atomic<int> external{0};
     Voice voices[16];
     std::atomic<float> speed{0}, angle{0}, energy{0};
     std::atomic<int> state{0}, active{1}, viewed{0};
@@ -123,6 +130,9 @@ struct Rotor : sc::ui::CvBankModule {
         return 1 + choice(params[Cycles].getValue() - 1.f, 15);
     }
     std::string ratioLabel() {
+        int activeGear = external.load(std::memory_order_relaxed);
+        if (activeGear)
+            return string::f("%d:%d", activeGear >> 8, activeGear & 255);
         return cycles() == 1 ? string::f("/%d", turns()) : string::f("%d:%d", cycles(), turns());
     }
     int poles() { return 2 << choice(params[Poles].getValue(), 5); }
@@ -131,6 +141,8 @@ struct Rotor : sc::ui::CvBankModule {
     Design design() { return static_cast<Design>(choice(params[MotorType].getValue(), designCount - 1)); }
     Operation operation() { return static_cast<Operation>(choice(params[DriveMode].getValue(), 2)); }
     Rotor() {
+        rightExpander.producerMessage = &inbox[0];
+        rightExpander.consumerMessage = &inbox[1];
         config(Params, AngleCV + 1, Taps, 0);
         auto* turns = configParam(Turns, 1, 128, 128, "Gearbox input", " turns");
         turns->snapEnabled = true;
@@ -235,8 +247,19 @@ struct Rotor : sc::ui::CvBankModule {
             if (i < Rpm && outputs[i].isConnected())
                 mask |= bit(i);
         }
-        const int division = turns();
-        const int multiplication = cycles();
+        int division = turns(), multiplication = cycles();
+        auto* neighbor = rightExpander.module;
+        int packed = 0;
+        if (neighbor && neighbor->model == gearModel && !neighbor->isBypassed()) {
+            const auto& g = *static_cast<const GearMessage*>(rightExpander.consumerMessage);
+            if (g.source == neighbor->id && g.frame == args.frame - 1) {
+                division = g.turns;
+                multiplication = g.cycles;
+                packed = (multiplication << 8) | division;
+            }
+        }
+        if (external.load(std::memory_order_relaxed) != packed)
+            external.store(packed, std::memory_order_relaxed);
         if (division != lastTurns || multiplication != lastCycles) {
             lastCycles = multiplication;
             lastTurns = division;
@@ -444,6 +467,115 @@ void plot(NVGcontext* vg, Rotor* m) {
     }
 }
 
+// A single mechanical ratio drives every voice. Only Rack's double buffer
+// crosses the DSP boundary. The display reads the selected motor's atomic speed.
+struct Gearbox : sc::ui::CvBankModule {
+    std::atomic<bool> linked{false};
+    std::atomic<float> speed{0};
+    Gearbox() {
+        config(4, 2, 0, 0);
+        setDefaultAccent(sc::ProductId::Audio);
+        hasSelectableAccent = true;
+        for (int i = 0; i < 2; ++i) {
+            std::string name = i ? "Output cycles" : "Motor turns";
+            auto* q = configParam(i, 1, i ? 16 : 128, i ? 1 : 128, name);
+            q->snapEnabled = true;
+            q->randomizeEnabled = false;
+            configParam(i + 2, -1, 1, 0, name + " influence", "%", 0, 100);
+            configInput(i, name + " CV");
+        }
+    }
+    static int span(int i) { return i ? 15 : 127; }
+    float base(int i) {
+        float v = params[i].getValue();
+        return std::isfinite(v) ? (v - 1) / span(i) : (i ? 0.f : 1.f);
+    }
+    auto modulation(int i) {
+        float v = inputs[i].getVoltage(), depth = params[i + 2].getValue();
+        return sc::ui::evaluateCvModulation(base(i), std::isfinite(depth) ? depth : 0.f,
+                                            std::isfinite(v) ? v : 0.f, -10, 10, false);
+    }
+    int value(int i) { return 1 + choice(modulation(i).liveNorm * span(i), span(i)); }
+    void process(const ProcessArgs& args) override {
+        auto* left = leftExpander.module;
+        if (!left || left->model != motorModel || left->isBypassed()) {
+            linked.store(false, std::memory_order_relaxed);
+            return;
+        }
+        auto& port = left->rightExpander;
+        auto* msg = static_cast<GearMessage*>(port.producerMessage);
+        *msg = {id, args.frame, value(0), value(1)};
+        port.messageFlipRequested = true;
+        linked.store(true, std::memory_order_relaxed);
+        if (!(args.frame & 63))
+            speed.store(static_cast<Rotor*>(left)->speed.load(std::memory_order_relaxed),
+                        std::memory_order_relaxed);
+    }
+};
+
+struct GearPanel : sc::ui::CvBankPanel {
+    GearPanel(Gearbox* m) {
+        using namespace sc::ui;
+        setModule(m);
+        setPanel(createPanel(asset::plugin(pluginInstance, "res/RotorGearbox.svg"),
+                             asset::plugin(pluginInstance, "res/RotorGearbox-dark.svg")));
+        addPanelScrews(*this, m);
+        auto* chrome = addPanelBrand(*this, pluginInstance, "gearbox", 20, 0, true, "SIGNAL CULT AUDIO");
+        auto* d = new PassiveDisplay;
+        d->box = {{12, 50}, {126, 181}};
+        d->plot = [m](NVGcontext* vg, math::Vec) {
+            bool link = m && m->linked.load() && !m->isBypassed();
+            int a = m ? m->value(0) : 128, b = m ? m->value(1) : 1;
+            float hz = link ? m->speed.load() * b / a : 0;
+            auto accent = sc::displayAccent(m ? m->getAccentSpec() : sc::productAccent(sc::ProductId::Audio));
+            auto dim = nvgRGB(153, 172, 174);
+            auto text = [&](float y, std::string s, float size, NVGcolor col) {
+                nvgFontFaceId(vg, APP->window->uiFont->handle);
+                nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+                nvgFontSize(vg, size);
+                nvgFillColor(vg, col);
+                nvgText(vg, 63, y, s.c_str(), nullptr);
+            };
+            text(18, link ? "ROTOR LINKED" : "ROTOR LEFT", 10, link ? accent : dim);
+            text(53, string::f("%d : %d", b, a), 25, accent);
+            text(78, "CYCLES / TURNS", 9, dim);
+            text(112, link ? string::f("%.3f Hz", hz) : "-- Hz", 16, nvgRGB(230, 239, 238));
+            text(139, link ? string::f("%.1f / min", std::abs(hz) * 60) : "-- / min", 13, dim);
+            text(165, "PHASE  +  INDEX", 9, dim);
+        };
+        addChild(d);
+        chrome->addChild(new SectionCard({12, 242}, {126, 96}, SectionCard::Kind::Cv, 2));
+        for (int i = 0; i < 2; ++i) {
+            float y = 266 + i * 48;
+            auto* port = createInputCentered<InputPort>({30, y}, m, i);
+            addInput(port);
+            chrome->addChild(new Caption({50, y - 6}, {50, 12}, i ? "CYCLES" : "TURNS", 9, false));
+            auto pair = addCvKnobPair(
+                *this, {120, y}, m, i, i + 2,
+                [m, i] {
+                    CvKnobVisualState s;
+                    if (m) {
+                        auto r = m->modulation(i);
+                        s.baseNorm = m->base(i);
+                        s.liveNorm = float(m->value(i) - 1) / Gearbox::span(i);
+                        s.spanLow = r.spanLow;
+                        s.spanHigh = r.spanHigh;
+                        s.cvConnected = m->inputs[i].isConnected();
+                    }
+                    return s;
+                },
+                [m]() -> const sc::AccentSpec& {
+                    return m ? m->getAccentSpec() : sc::productAccent(sc::ProductId::Audio);
+                });
+            registerCvRow(port, 120, pair);
+        }
+    }
+    void appendContextMenu(ui::Menu* menu) override {
+        CvBankPanel::appendContextMenu(menu);
+        sc::addAccentMenu(menu, static_cast<Gearbox*>(module));
+    }
+};
+
 struct Panel : sc::ui::CvBankPanel {
     Panel(Rotor* m) {
         using namespace sc::ui;
@@ -607,7 +739,7 @@ struct Panel : sc::ui::CvBankPanel {
         }
     }
     static void addGearbox(ui::Menu* menu, Rotor* m) {
-        menu->addChild(createMenuLabel("Gearbox (PHASE + INDEX)"));
+        menu->addChild(createMenuLabel(m->external.load() ? "Local fallback (gearbox attached)" : "Gearbox (PHASE + INDEX)"));
         for (int param : {Turns, Cycles}) {
             const bool input = param == Turns;
             menu->addChild(createSubmenuItem(
@@ -711,5 +843,6 @@ struct Panel : sc::ui::CvBankPanel {
 };
 } // namespace rotor
 void registerRotor(rack::Plugin* p) {
-    p->addModel(rack::createModel<rotor::Rotor, rotor::Panel>("Rotor"));
+    p->addModel(rotor::motorModel = rack::createModel<rotor::Rotor, rotor::Panel>("Rotor"));
+    p->addModel(rotor::gearModel = rack::createModel<rotor::Gearbox, rotor::GearPanel>("RotorGearbox"));
 }

@@ -137,3 +137,15 @@ available through labelled controls or a numeric readout independent of colour a
 ### Cyclic CV ranges
 
 Set `CvKnobVisualState::wrapsSpan` when a cyclic modulation range crosses the endpoints. Pass its high-side start as spanLow and its low-side end as spanHigh. The renderer draws both pieces on the normal 270-degree track. A whole cycle uses 0 to 1 without wrapping. The live dot follows the wrapped value and the pointer stays at the saved value. Keep the existing vertical center and Influence gestures and numeric parameter entry. Use a neutral track with no live dot when disconnected. Include units and the effective value in the display for users who cannot distinguish arc colors.
+
+## Relative controls and momentary keys
+
+For a device with detented endless encoders use RelativeEncoder in sc/device_controls.hpp.
+The kit's 42 px encoder face has a 42 px square hit area. Drag up 12 pixels or scroll
+up for a positive click. Shift gives 36 pixels per click.
+Send at most one detent per drag event with no queued catch-up. The pointer indicates accumulated
+motion, not an absolute value. No saved base, CV ring, reset or double-click action applies.
+Use MomentaryKey for a physical pushbutton with distinct press and release events.
+It uses PanelButton's face and text at 34 px height with a minimum 26 px width.
+Dragging out keeps the button held until release. A dimmed control ignores input.
+Provide keyboard equivalents and text labels. Keep destructive operations in the menu.

@@ -1,0 +1,12 @@
+[package]
+name = "sc-fm1"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[lib]
+path = "bridge.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+fm1-soc = { path = "../../../build/fm1/upstream/crates/fm1-soc" }

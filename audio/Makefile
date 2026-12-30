@@ -1,8 +1,9 @@
 SC_KIT_DIR ?= ../shared/kit
 SOURCES += src/plugin.cpp src/drift/plugin.cpp src/score/plugin.cpp src/filtercult/plugin.cpp src/overchoir/plugin.cpp
+SOURCES += src/nixie/plugin.cpp src/hotcathode/plugin.cpp
+build/src/hotcathode/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 SOURCES += src/rotor/plugin.cpp
 build/src/rotor/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
-SOURCES += src/nixie/plugin.cpp
 build/src/nixie/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 SOURCES += src/ampcone/plugin.cpp
 build/src/ampcone/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
@@ -132,10 +133,32 @@ test-revenant:
 	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror tests/revenant.cpp -o build/check-revenant
 	./build/check-revenant
 
+.PHONY: test-tubes
+test-tubes:
+	@mkdir -p build
+	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/tubes.cpp -o build/check-tubes
+	./build/check-tubes
+	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/basic.cpp -o build/check-basic
+	./build/check-basic
+	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/ecc83.cpp -o build/check-ecc83
+	./build/check-ecc83
+
+.PHONY: test-tube-distortion
+test-tube-distortion:
+	@mkdir -p build
+	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/distortion.cpp -o build/check-distortion
+	./build/check-distortion
+
+.PHONY: test-hot-cathode
+test-hot-cathode:
+	@mkdir -p build
+	$(CXX) $(RACK_TEST_FLAGS) -std=c++17 tests/hotcathode.cpp -L"$(RACK_RUNTIME)" -L$(RACK_DIR) -lRack -pthread -o build/check-hot-cathode
+	$(RACK_TEST_ENV) ./build/check-hot-cathode
+
 .PHONY: test-nixie
 test-nixie:
 	@mkdir -p build
 	$(CXX) $(RACK_TEST_FLAGS) -std=c++17 tests/nixie.cpp -L"$(RACK_RUNTIME)" -L$(RACK_DIR) -lRack -pthread -o build/check-nixie
 	$(RACK_TEST_ENV) ./build/check-nixie
 
-test-native: test-nixie test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-rift test-rift-rack
+test-native: test-hot-cathode test-tubes test-tube-distortion test-nixie test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-rift test-rift-rack

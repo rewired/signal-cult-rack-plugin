@@ -1,6 +1,7 @@
 #include "shared/plugin.hpp"
 
 #include "plate.hpp"
+void registerHotCathode(rack::Plugin*);
 void registerRotor(rack::Plugin*);
 void registerNixie(rack::Plugin*);
 void registerTension(rack::Plugin*);
@@ -29,6 +30,7 @@ void registerAudio(rack::Plugin* plugin) {
     registerTension(plugin);
     registerRevenant(plugin);
     registerNixie(plugin);
+    registerHotCathode(plugin);
     registerRotor(plugin);
 }
 

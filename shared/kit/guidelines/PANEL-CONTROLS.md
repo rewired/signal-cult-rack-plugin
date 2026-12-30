@@ -126,3 +126,10 @@ step is reached. A new gesture clears the remainder. Tape uses one step
 per 10 px for clocked heads. The 44 x 15 px shared selectors under the
 head names show the selected note or Free. Double-clicking a clocked
 marker restores Free. Each head retains its independent free position.
+
+### Emissive instruments
+
+Use PassiveDisplay::plot for the body and PassiveDisplay::emission for light on Rack layer 1.
+Both passes use the same local box with a one-pixel inset clip. The display is passive, has no
+gestures and cannot intercept cables. Leave emission empty for an unlit state. Keep values
+available through labelled controls or a numeric readout independent of colour and room light.

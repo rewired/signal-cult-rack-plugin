@@ -1,6 +1,7 @@
 #include "shared/plugin.hpp"
 
 #include "plate.hpp"
+void registerNixie(rack::Plugin*);
 void registerTension(rack::Plugin*);
 void registerRevenant(rack::Plugin*);
 void registerTape(rack::Plugin*);
@@ -26,6 +27,7 @@ void registerAudio(rack::Plugin* plugin) {
     registerTape(plugin);
     registerTension(plugin);
     registerRevenant(plugin);
+    registerNixie(plugin);
 }
 
 #ifndef SC_COMBINED

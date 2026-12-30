@@ -1,5 +1,7 @@
 SC_KIT_DIR ?= ../shared/kit
 SOURCES += src/plugin.cpp src/drift/plugin.cpp src/score/plugin.cpp src/filtercult/plugin.cpp src/overchoir/plugin.cpp
+SOURCES += src/nixie/plugin.cpp
+build/src/nixie/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 SOURCES += src/ampcone/plugin.cpp
 build/src/ampcone/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 # The combined build registers the same instrument through the video node adapter.
@@ -128,4 +130,10 @@ test-revenant:
 	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror tests/revenant.cpp -o build/check-revenant
 	./build/check-revenant
 
-test-native: test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-rift test-rift-rack
+.PHONY: test-nixie
+test-nixie:
+	@mkdir -p build
+	$(CXX) $(RACK_TEST_FLAGS) -std=c++17 tests/nixie.cpp -L"$(RACK_RUNTIME)" -L$(RACK_DIR) -lRack -pthread -o build/check-nixie
+	$(RACK_TEST_ENV) ./build/check-nixie
+
+test-native: test-nixie test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-rift test-rift-rack

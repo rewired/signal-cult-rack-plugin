@@ -187,6 +187,26 @@
       "manualUrl": "https://docs.signal-cult.works/audio/revenant/#revenant"
     },
     {
+      "slug": "Nixie",
+      "name": "Nixie",
+      "description": "IN-12B gas discharge distortion with current and voltage taps, optical CV and ignition triggers",
+      "tags": [
+        "Distortion",
+        "Effect",
+        "Visual"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/nixie/#nixie"
+    },
+    {
+      "slug": "NixieOverdrive",
+      "name": "Nixie Overdrive",
+      "description": "Left expander for Nixie with ten digit gates and one decimal point gate",
+      "tags": [
+        "Expander"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/nixie/#overdrive"
+    },
+    {
       "slug": "Dust",
       "name": "Dust",
       "description": "Triggered or free-running stereo microsound voice",

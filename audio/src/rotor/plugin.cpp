@@ -473,10 +473,12 @@ struct Panel : sc::ui::CvBankPanel {
             addInput(createInputCentered<InputPort>({x, y}, m, Key + i));
             label(x + 28, y, jack[i]);
         }
-        chrome->addChild(new SectionCard({372, 50}, {66, 160}, K::Output));
-        chrome->addChild(new SectionCard({372, 212}, {66, 128}, K::Output));
+        chrome->addChild(new SectionCard({372, 50}, {66, 128}, K::Output));
+        chrome->addChild(new SectionCard({372, 180}, {66, 160}, K::Output));
         for (int i = 0; i < Taps; i++) {
-            float y = rowY(i, PanelGrid::Compact) + (i >= 5 ? 2 : 0);
+            // Keep the tap IDs stable when arranging the two jack groups.
+            int row = i >= Rpm ? i - Rpm : Taps - Rpm + i;
+            float y = rowY(row, PanelGrid::Compact) + (i < Rpm ? 2 : 0);
             addOutput(createOutputCentered<OutputPort>({423, y}, m, i));
             label(391, y, taps[i], true);
         }

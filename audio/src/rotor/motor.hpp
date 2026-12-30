@@ -112,6 +112,8 @@ struct Change {
             left = 0;
             return false;
         }
+        if (left == 0 && current == requested)
+            return false;
         left = std::max(0., left - step);
         if (left > 0 || current == requested)
             return false;
@@ -128,7 +130,7 @@ struct Casing {
 struct Disc {
     double gap = -1, width = -1;
     int count = 0;
-    double weights[8]{};
+    double weights[8]{}, even[5]{}, odd[4]{};
     // Cache the spatial filter and Fourier coefficients. Neither depends
     // on speed or receiver angle. Moving the sensor changes phase only.
     void prepare(int bars, double gapMm, double duty) {
@@ -149,6 +151,18 @@ struct Disc {
             old = weight;
             weight = next;
         }
+        // Expand T2..T8 once for the common case below the taper band.
+        // Separate even/odd Horner chains keep both execution lanes busy.
+        const auto& w = weights;
+        even[0] = -w[1] + w[3] - w[5] + w[7];
+        even[1] = 2 * w[1] - 8 * w[3] + 18 * w[5] - 32 * w[7];
+        even[2] = 8 * w[3] - 48 * w[5] + 160 * w[7];
+        even[3] = 32 * w[5] - 256 * w[7];
+        even[4] = 128 * w[7];
+        odd[0] = -3 * w[2] + 5 * w[4] - 7 * w[6];
+        odd[1] = 4 * w[2] - 20 * w[4] + 56 * w[6];
+        odd[2] = 16 * w[4] - 112 * w[6];
+        odd[3] = 64 * w[6];
     }
     double render(double relative, double delta, double travel, double shape, double widthChange) const {
         // Unwrap mechanical movement before multiplying by stripe count.
@@ -160,6 +174,14 @@ struct Disc {
         if (bandwidth >= .48)
             return 0;
         double wave = sine(relative * count), prev = 1, twiceWave = 2 * wave;
+        if (bandwidth <= (.48 - 1. / 16) / 8) {
+            if (shape == 0)
+                return weights[0] * wave;
+            double x = wave * wave;
+            double a = even[0] + x * (even[1] + x * (even[2] + x * (even[3] + x * even[4])));
+            double b = odd[0] + x * (odd[1] + x * (odd[2] + x * odd[3]));
+            return weights[0] * wave + shape * (a + wave * b);
+        }
         double fundamental = weights[0] * wave * std::min(1., (.48 - bandwidth) * 16.);
         if (shape == 0)
             return fundamental;
@@ -346,22 +368,32 @@ struct Motor {
             const double pickup = shaft * (key % 128);
             double harmonics[9]{};
             double comm = 0;
-            // Taper harmonics below Nyquist. A change of poles affects only the pickups.
-            if (speed) {
-                const double twiceCos = 2 * sine(pickup + .25);
-                double prev = 0, current = sine(pickup);
-                const int limit = needComm ? 8 : p[Flux] || electrical ? 5 : 1;
-                for (int i = 1; i <= limit; i++) {
-                    double s = current * std::clamp((.48 - frequency * i) * 16., 0., 1.);
-                    harmonics[i] = s;
-
-                    if (needComm)
-                        comm += s * (9 - i) / 24.;
-                    double next = twiceCos * current - prev;
-                    prev = current;
-                    current = next;
+            // sin((m+n)x) = 2 cos(mx) sin(nx) - sin((n-m)x).
+            // A balanced recurrence avoids a chain through all eight harmonics.
+            const double a = sine(pickup);
+            harmonics[1] = a;
+            if (needComm || p[Flux] || electrical) {
+                double c = 2 * sine(pickup + .25);
+                double d = c * c - 2;
+                harmonics[2] = c * a;
+                harmonics[3] = (d + 1) * a;
+                harmonics[5] = d * harmonics[3] - a;
+                if (needComm) {
+                    double e = d * d - 2;
+                    harmonics[4] = d * harmonics[2];
+                    harmonics[6] = (e + 1) * harmonics[2];
+                    harmonics[7] = e * harmonics[3] + a;
+                    harmonics[8] = e * harmonics[4];
                 }
-            }
+                if (frequency * 8 > .48 - 1. / 16) {
+                    for (int i = 1; i <= (needComm ? 8 : 5); ++i)
+                        harmonics[i] *= std::clamp((.48 - frequency * i) * 16., 0., 1.);
+                }
+                if (needComm)
+                    for (int i = 1; i <= 8; ++i)
+                        comm += harmonics[i] * (9 - i) / 24.;
+            } else
+                harmonics[1] *= std::clamp((.48 - frequency) * 16., 0., 1.);
             double mag =
                 harmonics[1] + p[Flux] * (profile.second * harmonics[2] + profile.third * harmonics[3] +
                                           profile.fifth * harmonics[5]);

@@ -2,6 +2,14 @@
 
 [Manuals and downloads](https://docs.signal-cult.works/) · [Published releases](https://github.com/rewired/signal-cult-rack/releases) · [2.2.0 guide](docs/2.2.0.md)
 
+## Unreleased
+
+### Video
+
+- IMAGE, MASK and CHANNEL outputs now send a grayscale scan alongside native video. Use a scope, filter or wavefolder on the voltage branch, or patch an oscillator into a video input. See **Analog video over Rack cables** in the Video manual.
+- Recorder saves the voltages where an external processor feeds the video graph, together with the starting scan phase.
+- **Beta compatibility** — Older takes containing Luma Drive may replay automation on the wrong controls. Render those takes with the build that recorded them, or record new takes with this build. Keep the original files.
+
 ## 2.2.3
 
 ### Audio

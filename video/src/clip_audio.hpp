@@ -23,7 +23,7 @@ class ClipAudio {
 	};
 	std::array<Page, 4> pages;
 	std::atomic<int64_t> wanted{0}, loopPage{-1};
-	std::atomic<int> channels{0};
+	std::atomic<int> channels{0}, sourceRate{rate};
 	std::atomic<bool> cancel{false};
 	std::thread worker;
 	void run(std::string path);
@@ -35,10 +35,11 @@ public:
 	void stop();
 	void start(const std::string& path);
 	void prefetchLoop(double seconds) {
-		const int64_t page = seconds >= 0. && seconds < 31536000. ? int64_t(seconds * rate) / pageFrames : -1;
+		const int64_t page = seconds >= 0. && seconds < 31536000. ? int64_t(seconds * sampleRate()) / pageFrames : -1;
 		if (loopPage.load(std::memory_order_relaxed) != page)
 			loopPage.store(page, std::memory_order_relaxed);
 	}
+	int sampleRate() const { return sourceRate.load(std::memory_order_relaxed); }
 	int count() const { return channels.load(); }
 
 	struct Sample {
@@ -49,7 +50,7 @@ public:
 	bool read(double seconds, Sample& out) {
 		const int n = count();
 		if (!n || !(seconds >= 0. && seconds < 31536000.)) return false;
-		const double index = seconds * rate;
+		const double index = seconds * sampleRate();
 		const int64_t frame = int64_t(index);
 		const int64_t number = frame / pageFrames;
 		if (wanted.load(std::memory_order_relaxed) != number)

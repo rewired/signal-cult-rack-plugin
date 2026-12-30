@@ -1,6 +1,7 @@
 #pragma once
 
 #include "media_decode.hpp"
+#include "media_wav.hpp"
 #include "capture_clock.hpp"
 #include <deque>
 #include <atomic>
@@ -59,6 +60,7 @@ public:
 		std::shared_ptr<const MediaPixels> nextFrame;
 		float blend = 0.f;
 		bool video = false;
+		bool wav = false;
 		bool ffmpeg = false;
 		bool loading = false;
 		uint64_t publication=0;
@@ -660,6 +662,22 @@ private:
 
 			if (!path.empty()) {
 				try {
+					const auto file = std::filesystem::u8path(path);
+					if (MediaWav::matches(file)) {
+						MediaWav wav;
+						std::string reason;
+						if (!wav.open(file, reason)) fail(request, reason);
+						else {
+							std::lock_guard<std::mutex> lock(mutex);
+							if (!abandoned(request)) {
+								state.seconds = wav.seconds();
+								state.wav = state.seekable = true;
+								state.loading = false;
+							}
+						}
+						finished = request;
+						continue;
+					}
 					MediaDecoder decoder([this, request] {
 						std::lock_guard<std::mutex> lock(mutex);
 						return abandoned(request);
@@ -695,6 +713,7 @@ private:
 		state.nextFrame.reset();
 		state.blend = 0.f;
 		state.video = false;
+		state.wav = false;
 		state.ffmpeg = false;
 		state.ended = false;
 		state.seconds = state.timestamp = 0.;

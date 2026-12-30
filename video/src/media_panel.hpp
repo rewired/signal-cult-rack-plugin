@@ -1,6 +1,7 @@
 #pragma once
 
 #include "media_player.hpp"
+#include "media_playhead.hpp"
 #include "clip_audio.hpp"
 #include "media_planes.hpp"
 #include "media_upload.hpp"
@@ -37,6 +38,7 @@ struct Media : CvModule<2> {
 	unsigned previousSeek = 0;
 	double phase = 0., previousProject = -1., lastPosition = -1.;
 	bool primed = false;
+	MediaPlayhead manualHead;
 
 	void togglePlayback() {
 		if (audioEnded) seekAudio(0.);
@@ -51,7 +53,7 @@ struct Media : CvModule<2> {
 	void processAudio(const ProcessArgs& args) {
 		const bool connected = outputs[LEFT].isConnected() || outputs[RIGHT].isConnected() || outputs[POLY].isConnected();
 		if (connected != needsAudio.load()) needsAudio = connected;
-		if (!connected) return;
+		if (!connected) { manualHead.reset(); return; }
 		const int channels = audio.count();
 		const double seconds = duration.load();
 		ClipAudio::Sample sample;
@@ -61,6 +63,7 @@ struct Media : CvModule<2> {
 				previousSeek = serial;
 				phase = initialPhase.load();
 				primed = false;
+				manualHead.reset();
 				audioEnded = false;
 				lastPosition = -1.;
 				previousProject = -1.;
@@ -68,16 +71,17 @@ struct Media : CvModule<2> {
 			const double start = trim(0), span = trim(1) - start;
 			const bool bounce = audioLoop.load() && audioPingPong.load();
 			const double cycle = bounce ? 2. : 1.;
-			audio.prefetchLoop(audioLoop.load() && !bounce ? std::max(0., start * seconds - (span < 0. ? 1. / 48000. : 0.)) : -1.);
+			audio.prefetchLoop(audioLoop.load() && !bounce ? std::max(0., start * seconds - (span < 0. ? 1. / audio.sampleRate() : 0.)) : -1.);
 			const bool playing = audioPlay.load();
 			const auto local = clock.position.load();
 			const auto project = projectPhase.load();
 			const bool manual = useHead.load();
 			const bool clocked = !manual && (local >= 0. || project >= 0.);
 			const double forced = fps.load();
+			if (!manual) manualHead.reset();
 			if (manual) {
 				const float v = inputs[PLAYHEAD_CV].getVoltage();
-				if (std::isfinite(v)) phase = std::clamp(double(v) * .1, 0., 1.);
+				if (std::isfinite(v)) phase = manualHead.follow(std::clamp(double(v) * .1, 0., 1.));
 			} else if (clocked && playing) {
 				if (local >= 0.) {
 					const int length = clamp(int(params[CLOCK_LENGTH].getValue()), 0, int(clockLengths.size()) - 1);
@@ -94,7 +98,7 @@ struct Media : CvModule<2> {
 			if (bounce && !manual && std::abs(phase - 1.) < 1.e-12) phase = 1.;
 			const bool returning = !manual && bounce && phase >= 1.;
 			const double head = clipHead(phase);
-			const double correction = ((span < 0.) != returning) ? 1. / 48000. : 0.;
+			const double correction = ((span < 0.) != returning) ? 1. / audio.sampleRate() : 0.;
 			const double position = (start + head * span) * seconds;
 			const bool moving = manual || clocked ? position != lastPosition : forced != 0.;
 			lastPosition = position;
@@ -371,7 +375,7 @@ struct MediaPanel : EvaluationPanel<VideoNode, MediaState> {
 
 	MediaPlayer::State state;
 	MediaPanel(Media* media) : Adapter(media, 16, "Media") {
-		addButton(Vec(inset, bodyTop), Vec(216, choiceHeight), [] { return "Load image, SVG or video…"; },
+		addButton(Vec(inset, bodyTop), Vec(216, choiceHeight), [] { return "Load image, video or WAV…"; },
 			[media] {
 				if (!media)
 					return;
@@ -391,7 +395,7 @@ struct MediaPanel : EvaluationPanel<VideoNode, MediaState> {
 		cvRow(media, Media::TRIM_OUT, Media::TRIM_OUT_CV, media ? &media->cv[1] : nullptr, 6, "OUT", 1.f, 110.f, bodyTop, 106.f);
 		transport(media, Media::PLAY_CV, rowY(5), "Play",
 			[media] { if (media) media->togglePlayback(); },
-			[this, media] { return media && state.video && state.playing && !state.ended && !media->audioEnded; });
+			[this, media] { return media && (state.video || state.wav) && state.playing && !state.ended && !media->audioEnded; });
 		transport(media, Media::LOOP_CV, rowY(6), "Loop",
 			[media] { if (media) media->player.toggleLooping(); }, [this] { return state.looping; });
 		transport(media, Media::RESTART_CV, rowY(7), "Reset",
@@ -485,14 +489,14 @@ struct MediaPanel : EvaluationPanel<VideoNode, MediaState> {
 				if (state.playing)
 					clockPhase = clipPhase(clock - clockOrigin, Media::clockLengths[length], state.pingPong && state.looping);
 			}
-			const bool want = media->needsAudio && state.video && state.ffmpeg && state.seconds > 0.;
+			const bool want = media->needsAudio && (state.wav || (state.video && state.ffmpeg)) && state.seconds > 0.;
 			if (audioSource && (!media->needsAudio || audioSource != state.timeline || !audioSource->valid)) {
 				media->duration = 0.;
 				media->audio.stop();
 				media->audioEnded = false;
 				audioSource.reset();
 			}
-			if (want && !audioSource && state.frame && state.timeline->valid) {
+			if (want && !audioSource && (state.wav || state.frame) && state.timeline->valid) {
 				audioSource = state.timeline;
 				const double start = media->trim(0), span = media->trim(1) - start;
 				const double position = state.playhead >= 0. ? state.playhead : state.timestamp / state.seconds;
@@ -509,6 +513,7 @@ struct MediaPanel : EvaluationPanel<VideoNode, MediaState> {
 			media->audioPingPong = state.pingPong;
 			const auto audioStatus = media->audio.status.load();
 			const bool driven = audioSource && (audioStatus == ClipAudio::Status::Ready || audioStatus == ClipAudio::Status::Loading);
+			if (state.wav && driven) state.playhead = media->audioPhase.load();
 			if (driven && media->audioEnded) state.ended = true;
 			if (submit || driven != followingAudio) {
 				followingAudio = driven;
@@ -541,6 +546,7 @@ struct MediaPanel : EvaluationPanel<VideoNode, MediaState> {
 		const bool project = format.master >= 0 && state.frame;
 		if (!state.path.empty())
 			line(project ? 109.f : 112.f, system::getFilename(state.path));
+		if (state.wav) line(132, string::f("WAV  ·  %.3f s", state.seconds));
 		if (state.frame) {
 			const std::string fps = state.frameRate > 0. ? string::f("  ·  %.2f fps", state.frameRate) : "";
 			if (project) {
@@ -554,7 +560,7 @@ struct MediaPanel : EvaluationPanel<VideoNode, MediaState> {
 			}
 		}
 		std::string status = state.loading ? "Loading…" : this->renderer.uploadError ? this->renderer.uploadError
-			: state.ended ? "End of clip" : state.frame ? (state.video ? "Video" : "Still image") : "Choose a file";
+			: state.ended ? "End of clip" : state.wav ? "Connect L, R or POLY" : state.frame ? (state.video ? "Video" : "Still image") : "Choose a file";
 		if (state.video && !state.seekable && (start != 0.f || end != 1.f)) {
 			status = "Trim needs clip duration";
 		} else if (state.playhead >= 0. && !state.ended) {
@@ -570,8 +576,8 @@ struct MediaPanel : EvaluationPanel<VideoNode, MediaState> {
 			else
 				status += " · 16-bit decoder";
 		}
-		if (media && media->needsAudio && state.video && !state.loading) {
-			if (!state.ffmpeg) status = "Audio needs FFmpeg + ffprobe";
+		if (media && media->needsAudio && (state.video || state.wav) && !state.loading) {
+			if (!state.wav && !state.ffmpeg) status = "Audio needs FFmpeg + ffprobe";
 			else if (!state.seekable) status = "Audio needs clip duration";
 			else if (media->audioEnded) status = "End of clip";
 			else switch (media->audio.status.load()) {

@@ -1,5 +1,6 @@
 #include "media_ffmpeg.hpp"
 #include "clip_audio.hpp"
+#include "media_wav.hpp"
 #include "video_encoder.hpp"
 
 #ifdef _WIN32
@@ -415,48 +416,60 @@ void ClipAudio::start(const std::string& path) {
 }
 
 void ClipAudio::run(std::string path) {
-	const auto probeExe = findExecutable(L"ffprobe.exe");
-	const auto ffmpeg = findExecutable(L"ffmpeg.exe");
 	const auto file = std::filesystem::u8path(path);
-	Process probe;
-	if (ffmpeg.empty() || probeExe.empty() || !probe.start(probeExe, {
-		L"-v", L"error", L"-protocol_whitelist", L"file,pipe", L"-select_streams", L"a:0",
-		L"-show_entries", L"stream=channels", L"-of", L"json", L"-i", pathArgument(file)})) {
-		status = Status::Failed;
-		return;
-	}
+	MediaWav wav;
+	int n = 0;
 	char buf[4096];
-	std::string report;
-	while (!cancel && report.size() < 65536) {
-		int bytes = probe.readStdout(buf, sizeof(buf));
-		if (bytes < 0) break;
-		report.append(buf, bytes);
-		probe.readStderr(buf, sizeof(buf));
-		if (!bytes) Sleep(2);
-	}
-	if (cancel) return;
-	std::unique_ptr<json_t, decltype(&json_decref)> root(json_loadb(report.data(), report.size(), 0, nullptr), json_decref);
-	if (!root || !probe.succeeded()) { status = Status::Failed; return; }
-	auto* stream = json_array_get(json_object_get(root.get(), "streams"), 0);
-	if (!stream) { status = Status::Silent; return; }
-	const int n = integer(json_object_get(stream, "channels"));
-	if (n < 1 || n > 8) { status = Status::Unsupported; return; }
-	const int stride = n > 2 ? n + 2 : n;
-	// Keep the source channels in decoder order. Downmix the other branch
-	// with its original speaker layout and normalize the stereo matrix.
-	std::wstring filter = L"[0:a:0]aresample=48000:async=1:first_pts=0";
-	if (n > 2) {
-		const auto layout = std::to_wstring(n) + L"c";
-		filter += L",asplit=2[pcm][copy];[pcm]pan=" + layout;
-		for (int c = 0; c < n; ++c) {
-			auto name = L"c" + std::to_wstring(c);
-			filter += L"|" + name + L"=" + name;
+	std::filesystem::path ffmpeg;
+	std::wstring filter;
+	if (MediaWav::matches(file)) {
+		std::string error;
+		if (!wav.open(file, error)) { status = Status::Failed; return; }
+		n = wav.channels;
+		sourceRate = wav.rate;
+	} else {
+		sourceRate = rate;
+		const auto probeExe = findExecutable(L"ffprobe.exe");
+		ffmpeg = findExecutable(L"ffmpeg.exe");
+		Process probe;
+		if (ffmpeg.empty() || probeExe.empty() || !probe.start(probeExe, {
+			L"-v", L"error", L"-protocol_whitelist", L"file,pipe", L"-select_streams", L"a:0",
+			L"-show_entries", L"stream=channels", L"-of", L"json", L"-i", pathArgument(file)})) {
+			status = Status::Failed;
+			return;
 		}
-		filter += L",aformat=sample_fmts=flt:channel_layouts=" + layout + L"[raw];"
-			L"[copy]aresample=ochl=stereo:rematrix_maxval=1,aformat=sample_fmts=flt:channel_layouts=stereo[mix];"
-			L"[raw][mix]amerge=inputs=2";
+		std::string report;
+		while (!cancel && report.size() < 65536) {
+			int bytes = probe.readStdout(buf, sizeof(buf));
+			if (bytes < 0) break;
+			report.append(buf, bytes);
+			probe.readStderr(buf, sizeof(buf));
+			if (!bytes) Sleep(2);
+		}
+		if (cancel) return;
+		std::unique_ptr<json_t, decltype(&json_decref)> root(json_loadb(report.data(), report.size(), 0, nullptr), json_decref);
+		if (!root || !probe.succeeded()) { status = Status::Failed; return; }
+		auto* stream = json_array_get(json_object_get(root.get(), "streams"), 0);
+		if (!stream) { status = Status::Silent; return; }
+		n = integer(json_object_get(stream, "channels"));
+		if (n < 1 || n > 8) { status = Status::Unsupported; return; }
+		// Keep the source channels in decoder order. Downmix the other branch
+		// with its original speaker layout and normalize the stereo matrix.
+		filter = L"[0:a:0]aresample=48000:async=1:first_pts=0";
+		if (n > 2) {
+			const auto layout = std::to_wstring(n) + L"c";
+			filter += L",asplit=2[pcm][copy];[pcm]pan=" + layout;
+			for (int c = 0; c < n; ++c) {
+				auto name = L"c" + std::to_wstring(c);
+				filter += L"|" + name + L"=" + name;
+			}
+			filter += L",aformat=sample_fmts=flt:channel_layouts=" + layout + L"[raw];"
+				L"[copy]aresample=ochl=stereo:rematrix_maxval=1,aformat=sample_fmts=flt:channel_layouts=stereo[mix];"
+				L"[raw][mix]amerge=inputs=2";
+		}
+		filter += L"[out]";
 	}
-	filter += L"[out]";
+	const int stride = n > 2 ? n + 2 : n;
 	channels = n;
 	std::vector<float> scratch;
 	Process pcm;
@@ -482,35 +495,42 @@ void ClipAudio::run(std::string path) {
 		});
 		if (slot == pages.end()) continue;
 		scratch.assign((pageFrames + 1) * stride, 0.f);
-		size_t filled = 0;
-		if (number != next) {
-			std::vector<std::wstring> args{L"-nostdin", L"-v", L"error", L"-protocol_whitelist", L"file,pipe"};
-			if (number) args.insert(args.end(), {L"-ss", std::to_wstring(number * pageFrames / rate)});
-			args.insert(args.end(), {L"-i", pathArgument(file), L"-filter_complex", filter, L"-map", L"[out]",
-				L"-vn", L"-sn", L"-dn", L"-c:a", L"pcm_f32le", L"-f", L"f32le", L"pipe:1"});
-			if (!pcm.start(ffmpeg, args, false, true)) { status = Status::Failed; return; }
-		} else {
-			std::copy_n(overlap.data(), stride, scratch.data());
-			filled = stride * sizeof(float);
-		}
-		const size_t size = scratch.size() * sizeof(float);
-		next = -1;
-		while (!cancel && filled < size) {
-			auto pump = [&] {
-				pcm.readStderr(buf, sizeof(buf));
-				return !cancel.load();
-			};
-			int bytes = pcm.readVideo(reinterpret_cast<char*>(scratch.data()) + filled, DWORD(size - filled), pump);
-			if (cancel) return;
-			if (bytes < 0) {
-				if (bytes != -1 || !pcm.succeeded()) { status = Status::Failed; return; }
-				break;
+		if (wav.channels) {
+			if (!wav.read(number * pageFrames, pageFrames + 1, scratch.data())) {
+				status = Status::Failed;
+				return;
 			}
-			filled += bytes;
-		}
-		if (filled == size) {
-			next = number + 1;
-			std::copy_n(scratch.data() + pageFrames * stride, stride, overlap.data());
+		} else {
+			size_t filled = 0;
+			if (number != next) {
+				std::vector<std::wstring> args{L"-nostdin", L"-v", L"error", L"-protocol_whitelist", L"file,pipe"};
+				if (number) args.insert(args.end(), {L"-ss", std::to_wstring(number * pageFrames / rate)});
+				args.insert(args.end(), {L"-i", pathArgument(file), L"-filter_complex", filter, L"-map", L"[out]",
+					L"-vn", L"-sn", L"-dn", L"-c:a", L"pcm_f32le", L"-f", L"f32le", L"pipe:1"});
+				if (!pcm.start(ffmpeg, args, false, true)) { status = Status::Failed; return; }
+			} else {
+				std::copy_n(overlap.data(), stride, scratch.data());
+				filled = stride * sizeof(float);
+			}
+			const size_t size = scratch.size() * sizeof(float);
+			next = -1;
+			while (!cancel && filled < size) {
+				auto pump = [&] {
+					pcm.readStderr(buf, sizeof(buf));
+					return !cancel.load();
+				};
+				int bytes = pcm.readVideo(reinterpret_cast<char*>(scratch.data()) + filled, DWORD(size - filled), pump);
+				if (cancel) return;
+				if (bytes < 0) {
+					if (bytes != -1 || !pcm.succeeded()) { status = Status::Failed; return; }
+					break;
+				}
+				filled += bytes;
+			}
+			if (filled == size) {
+				next = number + 1;
+				std::copy_n(scratch.data() + pageFrames * stride, stride, overlap.data());
+			}
 		}
 		auto& page = *slot;
 		while (page.busy.test_and_set(std::memory_order_acquire)) std::this_thread::yield();

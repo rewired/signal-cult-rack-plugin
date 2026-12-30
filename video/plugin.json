@@ -234,7 +234,7 @@
       "slug": "Media",
       "manualUrl": "https://docs.signal-cult.works/video/#Media",
       "name": "Media",
-      "description": "Play video, GIF, raster and SVG files with CV transport, stereo audio and up to eight polyphonic audio channels",
+      "description": "Play WAV, video, GIF, raster and SVG files with CV transport, stereo audio and up to eight polyphonic audio channels",
       "tags": [
         "Visual"
       ]

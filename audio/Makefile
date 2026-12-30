@@ -161,4 +161,12 @@ test-nixie:
 	$(CXX) $(RACK_TEST_FLAGS) -std=c++17 tests/nixie.cpp -L"$(RACK_RUNTIME)" -L$(RACK_DIR) -lRack -pthread -o build/check-nixie
 	$(RACK_TEST_ENV) ./build/check-nixie
 
-test-native: test-hot-cathode test-tubes test-tube-distortion test-nixie test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-rift test-rift-rack
+.PHONY: test-rotor
+test-rotor:
+	@mkdir -p build
+	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/rotor.cpp -o build/check-rotor
+	./build/check-rotor
+	$(CXX) $(RACK_TEST_FLAGS) -std=c++17 tests/rotor_rack.cpp -L"$(RACK_RUNTIME)" -L$(RACK_DIR) -lRack -pthread -o build/check-rotor-rack
+	$(RACK_TEST_ENV) ./build/check-rotor-rack
+
+test-native: test-rotor test-hot-cathode test-tubes test-tube-distortion test-nixie test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-rift test-rift-rack

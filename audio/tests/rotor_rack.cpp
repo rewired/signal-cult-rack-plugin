@@ -1,0 +1,78 @@
+#include <engine/Engine.hpp>
+#undef PRIVATE
+#include "../src/rotor/plugin.cpp"
+#include <cassert>
+#include <limits>
+using namespace rotor;
+int main() {
+    Context ctx;
+    ctx.engine = new engine::Engine;
+    contextSet(&ctx);
+    {
+        static_assert(MotorType == 30 && Angle == 38 && Scan == 40 && AngleCV == 21 && Key == 14);
+        Rotor m;
+        for (auto& o : m.outputs)
+            o.channels = 1;
+        int frame = 0;
+        auto run = [&](int count) {
+            for (int i = 0; i < count; i++) {
+                m.process({48000, 1.f / 48000, frame++});
+                for (auto& o : m.outputs)
+                    for (int c = 0; c < o.getChannels(); c++)
+                        assert(std::isfinite(o.getVoltage(c)) && std::abs(o.getVoltage(c)) <= 10);
+            }
+        };
+        m.params[Angle].setValue(175);
+        m.params[AngleDepth].setValue(.1f);
+        auto arc = m.sensorMod(Angle, 0);
+        assert(arc.spanLow > arc.spanHigh && std::abs(1 - arc.spanLow + arc.spanHigh - .2f) < 1e-5f);
+        m.params[AngleDepth].setValue(-.5f);
+        arc = m.sensorMod(Angle, 0);
+        assert(arc.spanLow == 0 && arc.spanHigh == 1);
+        m.inputs[Key].channels = 7;
+        m.inputs[AngleCV].channels = 7;
+        for (int i = 0; i < 7; i++)
+            m.inputs[AngleCV].setVoltage(i - 3, i);
+        m.inputs[AngleCV].setVoltage(std::numeric_limits<float>::quiet_NaN(), 6);
+        m.inputs[Run].channels = 3;
+        for (int i = 0; i < 3; i++)
+            m.inputs[Run].setVoltage(10, i);
+        run(12000);
+        for (int c = 0; c < 7; c++) {
+            assert((m.outputs[Rpm].getVoltage(c) > 0) == (c < 3));
+            assert(std::abs(m.voices[c].motor.receiver + .5 - m.sensorMod(Angle, c).liveNorm) < 1e-6);
+        }
+        m.inputs[Run].channels = 1;
+        run(12000);
+        assert(m.outputs[Rpm].getVoltage(6) > 0);
+        m.inputs[Key].channels = 1;
+        m.params[Load].setValue(87.2f);
+        m.params[Inertia].setValue(.35f);
+        m.params[Drag].setValue(0);
+        for (int k = 1; k < 6; k++) {
+            m.params[MotorType].setValue(0);
+            run(12000);
+            m.params[MotorType].setValue(k);
+            run(5000);
+            assert(m.previousType == 0 && m.switched.model == k && m.switched.rpm > 0);
+        }
+        m.params[Torque].setValue(.5f);
+        run(24000);
+        assert(m.state == 4 && m.live.drive < m.live.resistance);
+        m.params[Torque].setValue(0);
+        run(128);
+        assert(m.state == 9);
+        m.inputs[Run].setVoltage(0);
+        run(128);
+        assert(m.state == 8);
+        m.params[Scan].setValue(1);
+        auto saved = m.paramsToJson();
+        Rotor restored;
+        restored.paramsFromJson(saved);
+        json_decref(saved);
+        for (int k = 0; k < Params; ++k)
+            assert(m.params[k].getValue() == restored.params[k].getValue());
+    }
+    contextSet(nullptr);
+    std::puts("rotor Rack PASS");
+}

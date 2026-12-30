@@ -133,3 +133,7 @@ Use PassiveDisplay::plot for the body and PassiveDisplay::emission for light on 
 Both passes use the same local box with a one-pixel inset clip. The display is passive, has no
 gestures and cannot intercept cables. Leave emission empty for an unlit state. Keep values
 available through labelled controls or a numeric readout independent of colour and room light.
+
+### Cyclic CV ranges
+
+Set `CvKnobVisualState::wrapsSpan` when a cyclic modulation range crosses the endpoints. Pass its high-side start as spanLow and its low-side end as spanHigh. The renderer draws both pieces on the normal 270-degree track. A whole cycle uses 0 to 1 without wrapping. The live dot follows the wrapped value and the pointer stays at the saved value. Keep the existing vertical center and Influence gestures and numeric parameter entry. Use a neutral track with no live dot when disconnected. Include units and the effective value in the display for users who cannot distinguish arc colors.

@@ -101,24 +101,98 @@ inline double knee(double x, double start, double width) {
     double d = std::abs(x) - start;
     return d <= 0 ? x : std::copysign(start + d * width / (width + d), x);
 }
+// Two live renderers per changing source. Finish a ramp before accepting
+// the latest request, so even sample-rate automation cannot hold a DC sample.
+struct Change {
+    int current = -1, previous = -1;
+    double left = 0;
+    bool select(int requested, bool audible, double step) {
+        if (!audible || current < 0) {
+            current = requested;
+            left = 0;
+            return false;
+        }
+        left = std::max(0., left - step);
+        if (left > 0 || current == requested)
+            return false;
+        previous = current;
+        current = requested;
+        left = 1;
+        return true;
+    }
+};
+struct Casing {
+    Resonance shell, bearing;
+    double dc = 0, wind = 0, impact = 0;
+};
+struct Disc {
+    double gap = -1, width = -1;
+    int count = 0;
+    double weights[8]{};
+    // Cache the spatial filter and Fourier coefficients. Neither depends
+    // on speed or receiver angle. Moving the sensor changes phase only.
+    void prepare(int bars, double gapMm, double duty) {
+        if (count == bars && gap == gapMm && width == duty)
+            return;
+        count = bars;
+        gap = gapMm;
+        width = duty;
+        double spread = gapMm * bars / 160.;
+        double c = 1 / (1 + spread * spread), c2 = c * c, ratio = c * c2;
+        double gain = c / (1 + .012 * gapMm * gapMm);
+        double weight = sine(.5 * duty), old = 0, twiceCos = 2 * sine(.5 * duty + .25);
+        for (int i = 1; i <= 8; i++) {
+            weights[i - 1] = gain * weight / i;
+            gain *= ratio;
+            ratio *= c2;
+            double next = twiceCos * weight - old;
+            old = weight;
+            weight = next;
+        }
+    }
+    double render(double relative, double delta, double travel, double shape, double widthChange) const {
+        // Unwrap mechanical movement before multiplying by stripe count.
+        // Exact full stripe jumps reproduce the same sampled pattern.
+        double shift = travel * count;
+        if (std::abs(shift) >= 1 && shift == std::round(shift))
+            shift = 0;
+        double bandwidth = std::abs(delta * count - shift) + .5 * widthChange;
+        if (bandwidth >= .48)
+            return 0;
+        double wave = sine(relative * count), prev = 1, twiceWave = 2 * wave;
+        double fundamental = weights[0] * wave * std::min(1., (.48 - bandwidth) * 16.);
+        if (shape == 0)
+            return fundamental;
+        double sum = 0;
+        for (int i = 2; i <= 8 && bandwidth * i < .48; i++) {
+            double next = twiceWave * wave - prev;
+            prev = wave;
+            wave = next;
+            sum += weights[i - 1] * wave * std::min(1., (.48 - bandwidth * i) * 16.);
+        }
+        return fundamental + shape * sum;
+    }
+};
 struct Motor {
     double rps = 0, shaft = 0, gear = 0, mass = 0;
     double out[Taps]{}, from[Rpm]{}, fade = 0;
-    int pulse = 0, lastPoles = 0, lastBars = 0;
+    int pulse = 0, lastBars = 0;
     double lastDuty = .5, receiver = 0;
-    double opticalFrom = 0, opticalFade = 0;
+    Change magnetic, optical, casing;
+    Disc disc[2];
+    int activeDisc = 0;
+    Casing bodyState, oldBody;
     Design lastDesign = Design::Flux;
-    Operation lastOp = Operation::Servo;
     bool armed = false, impactArmed = false, limited = false, stall = false;
+    bool braking = false, scanning = false;
+    double available = 0, resistanceForce = 0, brakeForce = 0;
     uint32_t seed = 1;
-    Resonance shell, bearing;
-    double dc = 0, mixOffset = 0, wind = 0, impact = 0, tail = 0;
+    double mixOffset = 0, tail = 0;
     unsigned previousMask = 0;
-
-    void transition() {
-        for (int i = 0; i < Rpm; i++)
-            from[i] = out[i];
-        fade = 1;
+    void clearBody() {
+        bodyState = {};
+        oldBody = {};
+        tail = 0;
     }
     void reset(uint32_t initialSeed) {
         double old[Rpm];
@@ -129,11 +203,6 @@ struct Motor {
         for (int i = 0; i < Rpm; i++)
             from[i] = old[i];
         fade = 1;
-    }
-    void clearBody() {
-        shell = {};
-        bearing = {};
-        dc = wind = impact = tail = 0;
     }
     // A marker must be left by at least half a turn before another event.
     // In particular, traveling backwards from zero is not an index hit.
@@ -152,38 +221,27 @@ struct Motor {
     }
     void tick(const Rate& rate, double target, bool run, const double* p, int poles = 8,
               unsigned mask = allAudio, Design design = Design::Flux, Operation op = Operation::Servo,
-              double gapMm = 2., int bars = 8, double duty = .5, double receiverTurns = 0) {
+              double gapMm = 2., int bars = 8, double duty = .5, double receiverTurns = 0,
+              bool scanStopped = false) {
         const int model = static_cast<int>(design);
         const auto& spec = profiles[model];
-        if (lastDesign != design || lastOp != op) {
-            if (lastPoles)
-                transition();
-            if (lastDesign != design)
-                clearBody();
-            lastDesign = design;
-            lastOp = op;
-        }
         const double dt = rate.dt;
-        double travel = receiverTurns - receiver;
+        // A model swap replaces the inertia reference, not the shaft.
+        // Manual INERTIA changes still add stationary mass below.
+        if (design != lastDesign) {
+            mass *= spec.inertia / profiles[int(lastDesign)].inertia;
+            lastDesign = design;
+        }
+        double travel = lastBars ? receiverTurns - receiver : 0.;
+        if (travel > .5)
+            travel -= 1;
+        if (travel < -.5)
+            travel += 1;
         receiver = receiverTurns;
+        double widthChange = lastBars ? std::abs(duty - lastDuty) : 0.;
         lastDuty = std::clamp(duty, .05, .95);
-        if (lastBars != bars) {
-            if (lastBars) {
-                opticalFrom = out[Opt];
-                opticalFade = opticalFade > 0 ? .8 : 1 - rate.transition;
-            }
-            lastBars = bars;
-        }
-        if (mask != previousMask || lastPoles != poles) {
-            if (lastPoles && (poles != lastPoles || (mask & ~previousMask)))
-                transition();
-            if (!mask) {
-                clearBody();
-                std::fill_n(out, Rpm, 0.);
-            }
-            previousMask = mask;
-            lastPoles = poles;
-        }
+        lastBars = bars;
+        const double oldSpeed = std::abs(rps);
         const double requested = target / poles;
         limited = run && std::abs(requested) > maxRps;
         const double goal = std::clamp(requested, -maxRps, maxRps);
@@ -226,8 +284,12 @@ struct Motor {
                 drive *= 1 + .065 * sine(10 * shaft);
         }
         const double h = dt / mass;
+        available = std::abs(drive);
+        resistanceForce = resistance;
+        brakeForce = drag - resistance;
         double freeSpeed = rps + h * drive;
         rps = std::copysign(std::clamp(std::abs(freeSpeed) - h * drag, 0., maxRps), freeSpeed);
+        braking = std::abs(rps) < oldSpeed && (brakeForce > 0 || drive * rps < 0);
         stall = run && rps == 0 && goal != 0;
         double inc = rps * dt;
         bool strike = advance(shaft, inc, impactArmed);
@@ -240,106 +302,117 @@ struct Motor {
         out[Phase] = gear * 10 - 5;
         double e = mass * rps * rps;
         out[Energy] = 10 * e / (e + 62.5);
-        if (!mask)
+        const unsigned prior = previousMask;
+        previousMask = mask;
+        scanning = scanStopped && travel != 0;
+        if (!mask) {
+            if (prior) {
+                clearBody();
+                mixOffset = 0;
+                std::fill_n(out, Rpm, 0.);
+            }
+            fade = 0;
             return;
-
-        const bool needBody = (mask & bit(Housing)) || ((mask & bit(Mix)) && p[Body] > 0);
+        }
+        const bool mix = mask & bit(Mix);
+        const bool needBody = (mask & bit(Housing)) || (mix && p[Body] > 0);
         const double speed = std::abs(rps);
         if (!needBody && tail)
             clearBody();
-        if (!speed && !tail && !fade && !opticalFade) {
+        const double motion = std::min(1., speed / 2.25);
+        const double opticalMotion =
+            scanStopped ? std::min(1., std::max(speed, std::abs(travel) / dt) / 2.25) : motion;
+        if (!speed && !opticalMotion && !tail && !fade) {
             mixOffset = 0;
+            previousMask = 0;
             std::fill_n(out, Rpm, 0.);
             return;
         }
-        const double motion = std::min(1., speed / 2.25);
-        const double frequency = speed * poles * dt;
-        const double pickup = shaft * poles;
+        const unsigned magMask = bit(Mag) | bit(Comm) | bit(Mix);
+        const unsigned optMask = bit(Opt) | bit(Mix);
+        magnetic.select(model * 128 + poles, (prior & magMask) != 0, rate.transition);
+        if (optical.select(bars, (prior & optMask) != 0, rate.transition))
+            activeDisc ^= 1;
+        if (casing.select(model, tail > 0, rate.transition)) {
+            oldBody = bodyState;
+            bodyState = {};
+        }
+        const bool needComm = mask & bit(Comm);
+        auto pickupAt = [&](int key) {
+            const auto kind = Design(key / 128);
+            const auto& profile = profiles[int(kind)];
+            const double electrical = kind == Design::Dynamo ? p[Load] * fraction : 0.;
+            const double frequency = speed * (key % 128) * dt;
+            const double pickup = shaft * (key % 128);
+            double harmonics[9]{};
+            double comm = 0;
+            // Taper harmonics below Nyquist. A change of poles affects only the pickups.
+            if (speed) {
+                const double twiceCos = 2 * sine(pickup + .25);
+                double prev = 0, current = sine(pickup);
+                const int limit = needComm ? 8 : p[Flux] || electrical ? 5 : 1;
+                for (int i = 1; i <= limit; i++) {
+                    double s = current * std::clamp((.48 - frequency * i) * 16., 0., 1.);
+                    harmonics[i] = s;
 
-        double harmonics[9]{};
-        double comm = 0;
-        // Taper harmonics below Nyquist. A change of poles affects only the pickups.
-        if (speed && (mask & (bit(Mag) | bit(Comm) | bit(Mix)))) {
-            const double twiceCos = 2 * sine(pickup + .25);
-            double prev = 0, current = sine(pickup);
-            for (int i = 1; i <= 8; i++) {
-                double s = current * std::clamp((.48 - frequency * i) * 16., 0., 1.);
-                harmonics[i] = s;
-
-                comm += s * (9 - i) / 24.;
-                double next = twiceCos * current - prev;
-                prev = current;
-                current = next;
+                    if (needComm)
+                        comm += s * (9 - i) / 24.;
+                    double next = twiceCos * current - prev;
+                    prev = current;
+                    current = next;
+                }
             }
+            double mag =
+                harmonics[1] + p[Flux] * (profile.second * harmonics[2] + profile.third * harmonics[3] +
+                                          profile.fifth * harmonics[5]);
+            // Shape only harmonics already tapered below Nyquist.
+            switch (kind) {
+            case Design::Brush:
+                comm = .72 * comm + .24 * harmonics[4] + .16 * harmonics[7];
+                break;
+            case Design::Step:
+                comm = .5 * harmonics[1] + .45 * harmonics[3] + .36 * harmonics[5] + .22 * harmonics[7];
+                break;
+            case Design::Flywheel:
+                comm = .6 * harmonics[1] + .18 * harmonics[2];
+                break;
+            case Design::Turbine:
+                comm = .5 * comm + .35 * harmonics[6];
+                break;
+            case Design::Dynamo:
+                mag += electrical * (.42 * harmonics[3] - .24 * harmonics[1]);
+                comm = (.55 + .45 * electrical) * comm + .23 * harmonics[3];
+                break;
+            default:
+                break;
+            }
+            return std::array<double, 2>{4 * motion * mag, 5 * motion * comm};
+        };
+        out[Mag] = out[Comm] = out[Opt] = 0;
+        if (mask & magMask) {
+            auto v = pickupAt(magnetic.current);
+            if (magnetic.left > 0) {
+                auto old = pickupAt(magnetic.previous);
+                for (int i = 0; i < 2; ++i)
+                    v[i] += magnetic.left * (old[i] - v[i]);
+            }
+            out[Mag] = v[0];
+            out[Comm] = v[1];
         }
-        double mag = harmonics[1] + p[Flux] * (spec.second * harmonics[2] + spec.third * harmonics[3] +
-                                               spec.fifth * harmonics[5]);
-        // Shape only harmonics already tapered below Nyquist.
-        switch (design) {
-        case Design::Brush:
-            comm = .72 * comm + .24 * harmonics[4] + .16 * harmonics[7];
-            break;
-        case Design::Step:
-            comm = .5 * harmonics[1] + .45 * harmonics[3] + .36 * harmonics[5] + .22 * harmonics[7];
-            break;
-        case Design::Flywheel:
-            comm = .6 * harmonics[1] + .18 * harmonics[2];
-            break;
-        case Design::Turbine:
-            comm = .5 * comm + .35 * harmonics[6];
-            break;
-        case Design::Dynamo:
-            mag += electricalLoad * (.42 * harmonics[3] - .24 * harmonics[1]);
-            comm = (.55 + .45 * electricalLoad) * comm + .23 * harmonics[3];
-            break;
-        default:
-            break;
-        }
-        out[Mag] = 4 * motion * mag;
-        // Independent optical track. A wider spot averages adjacent bars.
-        // Gaussian-like attenuation c^(n*n) by recurrence, without per-partial pow().
-        out[Opt] = 0;
-        if (speed && (mask & (bit(Opt) | bit(Mix)))) {
-            double spread = gapMm * bars / 160.;
-            double c = 1 / (1 + spread * spread);
-            double c2 = c * c, ratio = c * c2;
-            double gain = c / (1 + .012 * gapMm * gapMm);
-            // Adjacent bars are equivalent. A jump by one bar or across
-            // the angle seam must not trigger a one-sample filter dropout.
-            double shift = travel * bars;
-            if (std::abs(shift) > .5)
-                shift -= std::round(shift);
-            double f = std::abs(inc * bars - shift);
-            double opt = 0;
-            // Center each mark on the positive peak of MAG. The DC-free
-            // pulse series uses sin(pi*n*duty)/n times cos(n*(phase-pi/2)).
-            // Both recurrences use the same fixed-size sine table.
-            // Keep the table argument nonnegative even in reverse.
+        if (opticalMotion && (mask & optMask)) {
             double relative = shaft - receiver;
             if (relative < 0)
-                relative += 1;
-            double wave = sine(relative * bars), prev = 1, twiceWave = 2 * wave;
-            double weight = sine(.5 * lastDuty), oldWeight = 0;
-            double twiceCos = 2 * sine(.5 * lastDuty + .25);
-            for (int i = 1; i <= 8 && f * i < .48; ++i) {
-                double taper = std::min(1., (.48 - f * i) * 16.);
-                opt += gain * taper * wave * weight * (i == 1 ? 1. : p[Shape] / i);
-                gain *= ratio;
-                ratio *= c2;
-                double next = twiceWave * wave - prev;
-                prev = wave;
-                wave = next;
-                next = twiceCos * weight - oldWeight;
-                oldWeight = weight;
-                weight = next;
-            }
-            out[Opt] = 4 * motion * opt;
+                relative += 1.;
+            auto read = [&](int index, int count) {
+                auto& d = disc[index];
+                d.prepare(count, gapMm, lastDuty);
+                return d.render(relative, inc, travel, p[Shape], widthChange);
+            };
+            double opt = read(activeDisc, optical.current);
+            if (optical.left > 0)
+                opt += optical.left * (read(1 - activeDisc, optical.previous) - opt);
+            out[Opt] = 4 * opticalMotion * opt;
         }
-        if (opticalFade > 0) {
-            out[Opt] += opticalFade * (opticalFrom - out[Opt]);
-            opticalFade = std::max(0., opticalFade - rate.transition);
-        }
-        out[Comm] = 5 * motion * comm;
         out[Housing] = 0;
         if (needBody) {
             if (speed)
@@ -352,48 +425,63 @@ struct Motor {
             seed ^= seed << 5;
             const double noise = (double(seed) / 2147483648. - 1.) * rate.noiseScale;
             const double k = dt * (800 + 12000 * air);
-            wind += k / (1 + .5 * k) * (noise - wind);
-            if (strike)
-                impact = 1;
-            // Smooth bipolar bearing impact with zero continuous-time area.
-            double hit = impact * (1 - impact) * (2 * impact - 1) * 10;
-            impact = std::max(0., impact - dt * 550.);
-            const double fan = sine(spec.fan * shaft);
-            const double blade = 2 * fan * sine(spec.fan * shaft + .25);
-            const double wear = p[Wear];
-            double mechanism = 0;
-            if (design == Design::Brush) {
-                double contact = .5 + .5 * sine(10 * shaft);
-                mechanism = contact * contact * (.38 * noise + .32 * sine(30 * shaft));
-            } else if (design == Design::Step) {
-                mechanism = .65 * detent + .32 * sine(48 * shaft);
-            } else if (design == Design::Turbine) {
-                mechanism = air * air * (.7 * wind + .25 * blade);
-            } else if (design == Design::Dynamo) {
-                mechanism = (.13 + .55 * electricalLoad) * sine(12 * shaft);
-            } else if (design == Design::Flywheel) {
-                mechanism = .23 * sine(2 * shaft);
-            }
-            double excitation =
-                motion * (spec.air * wind * (.12 + .55 * air) + mechanism + wear * (noise * .36 + hit * .85) +
-                          sine(8 * shaft) * (.025 + .05 * std::abs(drive) / 700));
-            double body = 4.2 * shell.tick(rate.shell[model], excitation) +
-                          2.4 * bearing.tick(rate.bearing[model], excitation) +
-                          motion * (.38 * mechanism + spec.air * air * (.24 * fan + .12 * blade) +
-                                    (.08 + .32 * p[Wobble]) * imbalance + .14 * wear * wind);
-            double raw = knee(5 * body, 3, 2);
-            dc += rate.dc * (raw - dc);
-            out[Housing] = raw - dc;
+            auto sound = [&](Casing& state, int index) {
+                auto& [shell, bearing, dc, wind, impact] = state;
+                auto design = Design(index);
+                auto& spec = profiles[index];
+                double electricalLoad = design == Design::Dynamo ? p[Load] * fraction : 0;
+                wind += k / (1 + .5 * k) * (noise - wind);
+                if (strike)
+                    impact = 1;
+                // Smooth bipolar bearing impact with zero continuous-time area.
+                double hit = impact * (1 - impact) * (2 * impact - 1) * 10;
+                impact = std::max(0., impact - dt * 550.);
+                const double fan = sine(spec.fan * shaft);
+                const double blade = 2 * fan * sine(spec.fan * shaft + .25);
+                const double wear = p[Wear];
+                double mechanism = 0;
+                if (design == Design::Brush) {
+                    double contact = .5 + .5 * sine(10 * shaft);
+                    mechanism = contact * contact * (.38 * noise + .32 * sine(30 * shaft));
+                } else if (design == Design::Step) {
+                    mechanism = .65 * sine(24 * shaft) + .32 * sine(48 * shaft);
+                } else if (design == Design::Turbine) {
+                    mechanism = air * air * (.7 * wind + .25 * blade);
+                } else if (design == Design::Dynamo) {
+                    mechanism = (.13 + .55 * electricalLoad) * sine(12 * shaft);
+                } else if (design == Design::Flywheel) {
+                    mechanism = .23 * sine(2 * shaft);
+                }
+                double excitation = motion * (spec.air * wind * (.12 + .55 * air) + mechanism +
+                                              wear * (noise * .36 + hit * .85) +
+                                              sine(8 * shaft) * (.025 + .05 * std::abs(drive) / 700));
+                double body = 4.2 * shell.tick(rate.shell[index], excitation) +
+                              2.4 * bearing.tick(rate.bearing[index], excitation) +
+                              motion * (.38 * mechanism + spec.air * air * (.24 * fan + .12 * blade) +
+                                        (.08 + .32 * p[Wobble]) * imbalance + .14 * wear * wind);
+                double raw = knee(5 * body, 3, 2);
+                dc += rate.dc * (raw - dc);
+                return raw - dc;
+            };
+            double value = sound(bodyState, casing.current);
+            if (casing.left > 0)
+                value += casing.left * (sound(oldBody, casing.previous) - value);
+            out[Housing] = value;
         }
-        double dry = out[Mag] + p[Blend] * (out[Opt] - out[Mag]);
-        // Block only the asymmetric residual of the soft limiter. The dry
-        // waveform stays unfiltered, including slow optical signals.
-        double input = dry + .8 * p[Body] * out[Housing];
-        double mixed = knee(input, 7, 2.5);
-        mixOffset += rate.dc * (mixed - input - mixOffset);
-        if (std::abs(mixOffset) < 1.e-18)
+        if (mix) {
+            double dry = out[Mag] + p[Blend] * (out[Opt] - out[Mag]);
+            // Block only the asymmetric residual of the soft limiter. The dry
+            // waveform stays unfiltered, including slow optical signals.
+            double input = dry + .8 * p[Body] * out[Housing];
+            double mixed = knee(input, 7, 2.5);
+            mixOffset += rate.dc * (mixed - input - mixOffset);
+            if (std::abs(mixOffset) < 1.e-18)
+                mixOffset = 0;
+            out[Mix] = std::clamp(mixed - mixOffset, -9.9, 9.9);
+        } else {
             mixOffset = 0;
-        out[Mix] = std::clamp(mixed - mixOffset, -9.9, 9.9);
+            out[Mix] = 0;
+        }
         if (fade > 0) {
             for (int i = 0; i < Rpm; i++)
                 out[i] += fade * (from[i] - out[i]);

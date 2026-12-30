@@ -48,17 +48,21 @@ enum {
     WidthDepth,
     Angle,
     AngleDepth,
+    Scan,
     Params
 };
 constexpr const char* modes[] = {"SERVO", "FREE", "COAST"};
-constexpr const char* states[] = {"STOPPED", "FORWARD",   "REVERSE", "COAST",
-                                  "STALL",   "RPM LIMIT", "BRAKING", "SOFT LIMIT"};
+constexpr const char* states[] = {"STOPPED", "FORWARD",    "REVERSE", "COAST",     "OVERLOAD", "RPM LIMIT",
+                                  "BRAKING", "SOFT LIMIT", "RUN LOW", "NO TORQUE", "BRAKED",   "SCANNING"};
 int choice(float v, int high) {
     return std::isfinite(v) ? int(std::clamp(v, 0.f, float(high)) + .5f) : 0;
 }
 struct Voice {
     double octaves = 100, hz = 0;
     Motor motor;
+    int afterSwitch = 0;
+    float beforeRPM = 0;
+    int previousType = -1;
     sc::SchmittGate run, reset, reverse;
 };
 struct Rotor : sc::ui::CvBankModule {
@@ -67,6 +71,24 @@ struct Rotor : sc::ui::CvBankModule {
     std::atomic<int> state{0}, active{1}, viewed{0};
     Rate rate;
     float sampleRate = 48000;
+    struct Readout {
+        std::atomic<float> torque{0}, load{0}, drive{0}, resistance{0}, brake{0}, rpm{0};
+        std::atomic<int> run{0}, status{0}, voice{0}, model{0};
+        void capture(const Motor& m, const double* p, bool enabled, int reason, int c) {
+            torque.store(p[Torque] * 100, std::memory_order_relaxed);
+            load.store(p[Load] * 100, std::memory_order_relaxed);
+            drive.store(m.available, std::memory_order_relaxed);
+            resistance.store(m.resistanceForce, std::memory_order_relaxed);
+            brake.store(m.brakeForce, std::memory_order_relaxed);
+            rpm.store(m.rps * 60, std::memory_order_relaxed);
+            status.store(reason, std::memory_order_relaxed);
+            run.store(enabled, std::memory_order_relaxed);
+            voice.store(c + 1, std::memory_order_relaxed);
+            model.store(int(m.lastDesign), std::memory_order_relaxed);
+        }
+    } live, switched;
+    std::atomic<float> beforeRPM{0};
+    std::atomic<int> previousType{-1};
     std::atomic<float> shownReceiver{0};
     std::atomic<float> shownDuty{.5f};
     std::atomic<int> shownBars{8};
@@ -78,6 +100,7 @@ struct Rotor : sc::ui::CvBankModule {
     Operation operation() { return static_cast<Operation>(choice(params[DriveMode].getValue(), 2)); }
     Rotor() {
         config(Params, AngleCV + 1, Taps, 0);
+        configSwitch(Scan, 0, 1, 0, "Optical scan at rest", {"Off", "On"})->randomizeEnabled = false;
         configParam(Angle, -180, 180, 0, "IR receiver angle", " deg");
         configInput(AngleCV, "IR receiver angle CV");
         configParam(AngleDepth, -1, 1, 0, "IR angle influence", "%", 0, 100);
@@ -140,9 +163,12 @@ struct Rotor : sc::ui::CvBankModule {
             float depth = params[AngleDepth].getValue();
             float base = sensorNorm(Angle);
             r.liveNorm = receiverNorm(base, depth, volts(AngleCV, c));
-            if (base < std::abs(depth) || base + std::abs(depth) > 1) {
+            if (std::abs(depth) >= .5f) {
                 r.spanLow = 0;
                 r.spanHigh = 1;
+            } else if (base < std::abs(depth) || base + std::abs(depth) > 1) {
+                r.spanLow = receiverNorm(base, std::abs(depth), -10);
+                r.spanHigh = receiverNorm(base, std::abs(depth), 10);
             }
         }
         if (param == Bars)
@@ -151,6 +177,7 @@ struct Rotor : sc::ui::CvBankModule {
     }
     void onReset(const ResetEvent& e) override {
         Module::onReset(e);
+        previousType.store(-1);
         channels = 0;
     }
     void process(const ProcessArgs& args) override {
@@ -173,6 +200,8 @@ struct Rotor : sc::ui::CvBankModule {
         const int pickup = poles();
         auto type = design();
         auto op = operation();
+        const bool scan = params[Scan].getValue() > .5f;
+        const int view = std::min(n - 1, choice(params[Monitor].getValue(), 15));
         const bool gated = inputs[Run].isConnected();
         // Process the optical controls in the same four-voice batches as the motor CVs.
         constexpr int controls = Count + 4;
@@ -228,15 +257,43 @@ struct Rotor : sc::ui::CvBankModule {
                 v.octaves = oct;
                 v.hz = std::max(.01, 261.625565 * std::exp2(oct));
             }
-            v.motor.tick(rate, v.reverse.isHigh() ? -v.hz : v.hz, !gated || v.run.isHigh(), p, pickup, mask,
-                         type, op, .5f + 4.5f * float(p[Count]), 1 + int(.5f + 63.f * float(p[Count + 1])),
-                         .05 + .9 * p[Count + 2], p[Count + 3] - .5);
+            bool enabled = !gated || v.run.isHigh();
+            auto& m = v.motor;
+            if (m.lastBars && m.lastDesign != type) {
+                v.beforeRPM = m.rps * 60;
+                v.previousType = int(m.lastDesign);
+                v.afterSwitch = std::max(1, int(.1 * sampleRate));
+            }
+            v.motor.tick(rate, v.reverse.isHigh() ? -v.hz : v.hz, enabled, p, pickup, mask, type, op,
+                         .5f + 4.5f * float(p[Count]), 1 + int(.5f + 63.f * float(p[Count + 1])),
+                         .05 + .9 * p[Count + 2], p[Count + 3] - .5, scan);
+            bool capture = v.afterSwitch > 0 && --v.afterSwitch == 0;
+            if (c == view && (capture || skip == 63)) {
+                int reason = m.rps == 0 && scan && m.scanning                ? 11
+                             : m.stall                                       ? (p[Torque] <= 0                                        ? 9
+                                                                                : m.brakeForce > 0 && m.available > m.resistanceForce ? 10
+                                                                                                                                      : 4)
+                             : m.rps == 0                                    ? (enabled ? 0 : 8)
+                             : !enabled && op != Operation::Servo            ? 3
+                             : m.braking                                     ? 6
+                             : m.limited                                     ? 5
+                             : (mask & bit(Mix)) && std::abs(m.out[Mix]) > 7 ? 7
+                             : m.rps < 0                                     ? 2
+                                                                             : 1;
+                live.capture(m, p, enabled, reason, c);
+                state.store(reason, std::memory_order_relaxed);
+                if (capture) {
+                    beforeRPM.store(v.beforeRPM, std::memory_order_relaxed);
+                    switched.capture(m, p, enabled, reason, c);
+                    previousType.store(v.previousType);
+                }
+            }
             for (int i = 0; i < Taps; i++)
                 outputs[i].setVoltage(v.motor.out[i], c);
         }
         if (++skip >= 64) {
             skip = 0;
-            int c = std::min(n - 1, choice(params[Monitor].getValue(), 15));
+            int c = view;
             const auto& m = voices[c].motor;
             shownReceiver.store(m.receiver, std::memory_order_relaxed);
             shownDuty.store(m.lastDuty, std::memory_order_relaxed);
@@ -246,15 +303,6 @@ struct Rotor : sc::ui::CvBankModule {
             energy.store(m.out[Energy], std::memory_order_relaxed);
             active.store(n, std::memory_order_relaxed);
             viewed.store(c, std::memory_order_relaxed);
-            state.store(m.stall                                         ? 4
-                        : m.rps == 0                                    ? 0
-                        : gated && !voices[c].run.isHigh()              ? (op == Operation::Servo ? 6 : 3)
-                        : m.limited                                     ? 5
-                        : mod(Brake, c).liveNorm > .001                 ? 6
-                        : (mask & bit(Mix)) && std::abs(m.out[Mix]) > 7 ? 7
-                        : m.rps < 0                                     ? 2
-                                                                        : 1,
-                        std::memory_order_relaxed);
         }
     }
 };
@@ -277,8 +325,9 @@ void plot(NVGcontext* vg, Rotor* m) {
     float receiver = m ? m->shownReceiver.load() : 0;
     text(14, string::f("%d BARS", bars), 9, dim, 89);
     text(28, string::f("%.1f%%", 100 * duty), 9, ink, 89);
-    text(45, "IR", 9, dim, 89);
-    text(58, string::f("%.1f°", 360 * receiver), 9, accent, 89);
+    text(40, "IR", 8, dim, 89);
+    text(63, "/128", 8, dim, 89);
+    text(51, string::f("%.1f deg", 360 * receiver), 9, accent, 89);
     nvgSave(vg);
     nvgTranslate(vg, 35, 36);
     nvgScale(vg, .65f, .65f);
@@ -301,13 +350,20 @@ void plot(NVGcontext* vg, Rotor* m) {
     }
     nvgSave(vg);
     nvgRotate(vg, a);
+    // Blend subpixel stripes toward their area coverage at the current zoom.
+    float transform[6];
+    nvgCurrentTransform(vg, transform);
+    float pitch = tau * 23.f * std::hypot(transform[0], transform[1]) / bars;
+    float detail = std::clamp(pitch * std::min(duty, 1 - duty), 0.f, 1.f);
+    if (detail < 1)
+        ring(23, nvgTransRGBAf(dim, duty * (1 - detail)), 16);
     float halfSpan = .5f * tau * duty / bars;
     for (int i = 0; i < bars; i++) {
         nvgBeginPath(vg);
         nvgArc(vg, 0, 0, 31, -tau * .25f - halfSpan, -tau * .25f + halfSpan, NVG_CW);
         nvgArc(vg, 0, 0, 15, -tau * .25f + halfSpan, -tau * .25f - halfSpan, NVG_CCW);
         nvgClosePath(vg);
-        nvgFillColor(vg, i ? dim : accent);
+        nvgFillColor(vg, nvgTransRGBAf(i ? dim : accent, detail));
         nvgFill(vg);
         nvgRotate(vg, tau / bars);
     }
@@ -397,6 +453,7 @@ struct Panel : sc::ui::CvBankPanel {
                         s.liveNorm = r.liveNorm;
                         s.spanLow = r.spanLow;
                         s.spanHigh = r.spanHigh;
+                        s.wrapsSpan = param == Angle && r.spanLow > r.spanHigh;
                         s.cvConnected = m->inputs[input].isConnected();
                     }
                     return s;
@@ -495,7 +552,48 @@ struct Panel : sc::ui::CvBankPanel {
     }
     void appendContextMenu(ui::Menu* menu) override {
         CvBankPanel::appendContextMenu(menu);
-        sc::addAccentMenu(menu, static_cast<Rotor*>(module));
+        auto* m = static_cast<Rotor*>(module);
+        sc::addAccentMenu(menu, m);
+        if (!m)
+            return;
+        menu->addChild(createCheckMenuItem(
+            "Optical scan at rest", "",
+            [id = m->id] {
+                auto* r = sc::findModule<Rotor>(id);
+                return r && r->params[Scan].getValue() > .5f;
+            },
+            [id = m->id] {
+                auto* r = sc::findModule<Rotor>(id);
+                if (!r)
+                    return;
+                auto* q = r->getParamQuantity(Scan);
+                auto* a = new history::ParamChange;
+                a->name = "toggle optical scan at rest";
+                a->moduleId = id;
+                a->paramId = Scan;
+                a->oldValue = q->getValue();
+                a->newValue = a->oldValue > .5f ? 0 : 1;
+                q->setValue(a->newValue);
+                APP->history->push(a);
+            }));
+        auto display = [menu](const Rotor::Readout& d) {
+            auto label = [menu](std::string value) { menu->addChild(createMenuLabel(value)); };
+            label(string::f("Voice %d   %s   %s   %.0f RPM", d.voice.load(), profiles[d.model.load()].name,
+                            states[d.status.load()], d.rpm.load()));
+            label(string::f("Drive %s   Torque %.2f%%   Load %.2f%%", d.run.load() ? "on" : "off",
+                            d.torque.load(), d.load.load()));
+            label(string::f("Applied %.1f   Resistance %.1f   Brake %.1f", d.drive.load(),
+                            d.resistance.load(), d.brake.load()));
+        };
+        menu->addChild(new ui::MenuSeparator);
+        menu->addChild(createMenuLabel("Motor diagnostics at menu open"));
+        display(m->live);
+        int prior = m->previousType.load();
+        if (prior >= 0) {
+            menu->addChild(createMenuLabel(string::f("100 ms after switching from %s at %.0f RPM",
+                                                     profiles[prior].name, m->beforeRPM.load())));
+            display(m->switched);
+        }
     }
 };
 } // namespace rotor

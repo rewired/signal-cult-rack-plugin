@@ -125,9 +125,10 @@ void stress() {
         for (int tap : {Housing, Rpm, Phase, Energy, Index})
             assert(a.out[tap] == b.out[tap]);
     }
-    double last = a.out[Mix];
+    Motor old = a;
+    old.tick(rates[3], 440, true, normal.data(), 8);
     a.tick(rates[3], 440, true, normal.data(), 64);
-    assert(std::abs(last - a.out[Mix]) < 1.e-10);
+    assert(a.magnetic.left == 1 && std::abs(old.out[Mix] - a.out[Mix]) < .02);
     for (int i = 0; i < 192000; i++) {
         a.tick(rates[3], 440, true, normal.data(), 64);
         valid(a);
@@ -196,9 +197,10 @@ void designs(int fs) {
             assert(!m.out[Index]);
             run(fs, -64000, true);
             assert(m.limited && m.rps >= -125);
-            double last = m.out[Mix];
+            double position = m.shaft;
             m.tick(rate, 16000, true, p.data(), 64, allAudio, Design((k + 1) % designCount), Operation::Free);
-            assert(std::abs(last - m.out[Mix]) < 1e-10);
+            assert(m.casing.left == 1 && m.magnetic.left == 1);
+            assert(std::abs(std::remainder(m.shaft - position, 1.)) <= 125. / fs + 1e-12);
         }
     }
 }
@@ -300,8 +302,76 @@ void optics(int fs) {
     }
     assert(rms / fs > .001);
 }
+void transitions(int fs) {
+    Rate r(fs);
+    Motor base;
+    auto p = normal;
+    for (int i = 0; i < fs + 13; i++)
+        base.tick(r, 440, true, p.data(), 8, bit(Mix));
+    for (int tap : {Mag, Opt, Comm, Housing}) {
+        auto a = base, b = base;
+        for (int i = 0; i < fs / 50; i++) {
+            a.tick(r, 440, true, p.data(), 8, bit(Mix));
+            b.tick(r, 440, true, p.data(), 8, bit(Mix) | bit(tap));
+            assert(a.out[Mix] == b.out[Mix]);
+        }
+    }
+    auto a = base, b = base;
+    for (int i = 0; i < fs / 20; ++i) {
+        a.tick(r, 440, false, p.data(), 8, allAudio, Design::Flux, Operation::Coast);
+        b.tick(r, 440, false, p.data(), 16, allAudio, Design::Flux, Operation::Coast);
+        assert(a.out[Opt] == b.out[Opt] && a.out[Housing] == b.out[Housing] && a.rps == b.rps);
+    }
+    for (int k = 0; k < designCount; k++) {
+        auto m = base;
+        double before = m.rps;
+        m.tick(r, 440, true, p.data(), 8, allAudio, Design(k));
+        assert(std::abs(m.rps - before) < .01);
+        for (int j = 0; j < fs / 4; j++) {
+            m.tick(r, 440, true, p.data(), 8, allAudio, Design(k));
+            assert(m.rps > 0);
+        }
+    }
+    auto heavier = base;
+    p[Inertia] = 1;
+    heavier.tick(r, 440, false, p.data(), 8, allAudio, Design::Flux, Operation::Coast);
+    assert(heavier.rps < a.rps || heavier.rps < base.rps - .001);
+    p = normal;
+    for (int k = 0; k < 4; k++) {
+        auto m = base;
+        double lo = 10, hi = -10;
+        for (int i = 0; i < fs / 8; i++) {
+            m.tick(r, 440, true, p.data(), k == 0 && i % 2 ? 16 : 8, allAudio,
+                   k == 1 ? Design(i % 6) : Design::Flux, k == 2 ? Operation(i % 3) : Operation::Servo, 2,
+                   k == 3 ? 1 + i % 64 : 8);
+            valid(m);
+            double sample = m.out[k == 3 ? Opt : Mix];
+            lo = std::min(lo, sample);
+            hi = std::max(hi, sample);
+        }
+        assert(hi - lo > 1);
+    }
+    for (int i = 0; i < fs / 100; ++i) {
+        auto ang = std::remainder(.012 * i, 1.);
+        base.tick(r, 440, true, p.data(), 8, allAudio, Design::Flux, Operation::Servo, .5, 64, .5, ang);
+        if (i > fs / 200)
+            assert(base.out[Opt] == 0);
+    }
+    Motor stopped;
+    double peak = 0;
+    for (int i = 0; i < fs / 4; i++) {
+        stopped.tick(r, 440, false, p.data(), 8, allAudio, Design::Flux, Operation::Servo, 1, 8, .5,
+                     std::remainder(10. * i / fs, 1.), true);
+        assert(stopped.out[Rpm] == 0 && stopped.out[Housing] == 0 && stopped.out[Mag] == 0);
+        peak = std::max(peak, std::abs(stopped.out[Opt]));
+    }
+    assert(peak > 1);
+    stopped.tick(r, 440, false, p.data());
+    assert(stopped.out[Opt] == 0);
+}
 int main(int argc, char** argv) {
     for (int fs : {44100, 48000, 96000, 192000}) {
+        transitions(fs);
         receiverPosition(fs);
         optics(fs);
         designs(fs);

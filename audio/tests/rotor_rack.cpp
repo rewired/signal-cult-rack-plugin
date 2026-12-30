@@ -110,6 +110,7 @@ int main() {
         assert(m.gearRatio == 1.5);
         send();
         box.outputs[0].channels = 1;
+        box.outputs[1].channels = 1;
         m.inputs[Key].channels = 2;
         m.inputs[BarsCV].channels = 2;
         m.inputs[BarsCV].setVoltage(10, 1);
@@ -132,8 +133,34 @@ int main() {
         assert(box.outputs[0].channels == 8);
         for (int i = 0; i < 8; ++i)
             assert(std::abs(box.outputs[0].getVoltage(i) - expected[i]) < 1e-4);
+        assert(box.outputs[1].channels == 2);
+        box.outputs[0].channels = 0;
+        m.inputs[Key].channels = 16;
+        for (int c = 0; c < 16; ++c)
+            m.voices[c].motor.gear = c / 16.;
+        for (int step = 0; step < 2048; ++step) {
+            if (step == 512)
+                box.params[1].setValue(16);
+            if (step == 1024) {
+                m.inputs[Reverse].channels = 1;
+                m.inputs[Reverse].setVoltage(10);
+            }
+            send();
+            std::swap(box.leftExpander.producerMessage, box.leftExpander.consumerMessage);
+            box.process({48000, 1.f / 48000, frame});
+            assert(box.outputs[1].channels == 16);
+            for (int c = 0; c < 16; ++c) {
+                float x = box.outputs[1].getVoltage(c);
+                assert(std::abs(x) <= 5.f);
+                assert(std::abs(x - 5 * std::sin(tau * m.voices[c].motor.gear)) < 3e-6);
+            }
+        }
+        box.process({48000, 1.f / 48000, frame + 1});
+        assert(box.outputs[1].channels == 1 && box.outputs[1].getVoltage() == 0);
+        box.outputs[0].channels = 8;
         box.leftExpander.module = nullptr;
         box.process({48000, 1.f / 48000, frame + 1});
+        assert(box.outputs[1].getVoltage() == 0);
         for (int i = 0; i < 8; ++i)
             assert(box.outputs[0].getVoltage(i) == 0);
         m.rightExpander.module = nullptr;

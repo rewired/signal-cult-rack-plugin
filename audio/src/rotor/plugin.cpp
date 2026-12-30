@@ -90,11 +90,14 @@ static Model *motorModel = nullptr, *gearModel = nullptr;
 struct VisualFrame {
     int64_t source = -1, frame = -2;
     float cv[8]{};
+    int voices = 0;
+    float wave[16]{};
 };
 struct GearMessage {
     bool visual = false;
     int64_t source = -1, frame = -2;
     int turns = 128, cycles = 1;
+    bool wave = false;
 };
 struct Rotor : sc::ui::CvBankModule {
     GearMessage inbox[2];
@@ -255,12 +258,13 @@ struct Rotor : sc::ui::CvBankModule {
         }
         int division = turns(), multiplication = cycles();
         auto* neighbor = rightExpander.module;
-        bool visual = false;
+        bool visual = false, wave = false;
         int packed = 0;
         if (neighbor && neighbor->model == gearModel && !neighbor->isBypassed()) {
             const auto& g = *static_cast<const GearMessage*>(rightExpander.consumerMessage);
             if (g.source == neighbor->id && g.frame == args.frame - 1) {
                 visual = g.visual;
+                wave = g.wave;
                 division = g.turns;
                 multiplication = g.cycles;
                 packed = (multiplication << 8) | division;
@@ -278,6 +282,13 @@ struct Rotor : sc::ui::CvBankModule {
         auto op = operation();
         const bool scan = params[Scan].getValue() > .5f;
         const int view = std::min(n - 1, choice(params[Monitor].getValue(), 15));
+        auto* frame = (visual || wave) ? static_cast<VisualFrame*>(neighbor->leftExpander.producerMessage) : nullptr;
+        if (frame) {
+            frame->source = id;
+            frame->frame = args.frame;
+            frame->voices = wave ? n : 0;
+            neighbor->leftExpander.messageFlipRequested = true;
+        }
         const bool gated = inputs[Run].isConnected();
         // Process the optical controls in the same four-voice batches as the motor CVs.
         constexpr int controls = Count + 4;
@@ -348,14 +359,18 @@ struct Rotor : sc::ui::CvBankModule {
             v.motor.tick(rate, v.reverse.isHigh() ? -v.hz : v.hz, enabled, p, pickup, mask, type, op,
                          .5f + 4.5f * float(p[Count]), 1 + int(.5f + 63.f * float(p[Count + 1])),
                          .05 + .9 * p[Count + 2], p[Count + 3] - .5, scan, gearRatio);
-            if (visual && c == view) {
-                auto& port = neighbor->leftExpander;
-                auto* out = static_cast<VisualFrame*>(port.producerMessage);
-                *out = {id, args.frame, {float(m.gear * 10), float(5 + .5 * m.out[Rpm]), float(m.out[Energy]),
-                                         m.lastBars * (10.f / 64), float(m.lastDuty * 10),
-                                         float((m.receiver + .5) * 10), float(p[Count] * 10),
-                                         pickup * (10.f / 64)}};
-                port.messageFlipRequested = true;
+            if (wave)
+                frame->wave[c] = 5.f * sine(m.gear);
+            if (frame && c == view) {
+                auto* cv = frame->cv;
+                cv[0] = float(m.gear * 10);
+                cv[1] = float(5 + .5 * m.out[Rpm]);
+                cv[2] = float(m.out[Energy]);
+                cv[3] = m.lastBars * (10.f / 64);
+                cv[4] = float(m.lastDuty * 10);
+                cv[5] = float((m.receiver + .5) * 10);
+                cv[6] = float(p[Count] * 10);
+                cv[7] = pickup * (10.f / 64);
             }
             bool capture = v.afterSwitch > 0 && --v.afterSwitch == 0;
             if (c == view && (capture || skip == 63)) {
@@ -490,14 +505,26 @@ struct Gearbox : sc::ui::CvBankModule {
     std::atomic<bool> linked{false};
     std::atomic<float> speed{0};
     VisualFrame visualFrames[2];
-    void displayOutput(const VisualFrame* data) {
+    void sendOutputs(const VisualFrame* data) {
+        auto& wave = outputs[1];
+        if (wave.isConnected()) {
+            const int n = data ? data->voices : 0;
+            wave.setChannels(std::max(1, n));
+            if (n)
+                wave.writeVoltages(data->wave);
+            else
+                wave.setVoltage(0.f);
+        }
         auto& out = outputs[0];
+        if (!out.isConnected())
+            return;
         out.setChannels(8);
         for (int i = 0; i < 8; ++i)
             out.setVoltage(data ? data->cv[i] : 0.f, i);
     }
     Gearbox() {
-        config(4, 2, 1, 0);
+        config(4, 2, 2, 0);
+        configOutput(1, "Geared sine (±5 V per voice)");
         configOutput(0, "Display voice: phase, RPM, energy, bars, width, IR angle, gap, poles");
         leftExpander.producerMessage = &visualFrames[0];
         leftExpander.consumerMessage = &visualFrames[1];
@@ -526,18 +553,18 @@ struct Gearbox : sc::ui::CvBankModule {
     void process(const ProcessArgs& args) override {
         auto* left = leftExpander.module;
         if (!left || left->model != motorModel || left->isBypassed()) {
-            if (outputs[0].isConnected())
-                displayOutput(nullptr);
+            sendOutputs(nullptr);
             linked.store(false, std::memory_order_relaxed);
             return;
         }
         auto& port = left->rightExpander;
         auto* msg = static_cast<GearMessage*>(port.producerMessage);
         bool visual = outputs[0].isConnected();
-        *msg = {visual, id, args.frame, value(0), value(1)};
-        if (visual) {
+        bool wave = outputs[1].isConnected();
+        *msg = {visual, id, args.frame, value(0), value(1), wave};
+        if (visual || wave) {
             const auto* data = static_cast<const VisualFrame*>(leftExpander.consumerMessage);
-            displayOutput(data->source == left->id && data->frame == args.frame - 1 ? data : nullptr);
+            sendOutputs(data->source == left->id && data->frame == args.frame - 1 ? data : nullptr);
         }
         port.messageFlipRequested = true;
         linked.store(true, std::memory_order_relaxed);
@@ -578,8 +605,10 @@ struct GearPanel : sc::ui::CvBankPanel {
 
         };
         addChild(d);
-        chrome->addChild(new SectionCard({55, 205}, {83, 33}, SectionCard::Kind::Output));
-        chrome->addChild(new Caption({60, 215.5f}, {41, 12}, "VIS", 9, true));
+        chrome->addChild(new SectionCard({12, 205}, {126, 33}, SectionCard::Kind::Output));
+        chrome->addChild(new Caption({14, 215.5f}, {30, 12}, "SIN", 9, true));
+        addOutput(createOutputCentered<OutputPort>({57, 221.5f}, m, 1));
+        chrome->addChild(new Caption({77, 215.5f}, {30, 12}, "VIS", 9, true));
         addOutput(createOutputCentered<OutputPort>({120, 221.5f}, m, 0));
         chrome->addChild(new SectionCard({12, 242}, {126, 96}, SectionCard::Kind::Cv, 2));
         for (int i = 0; i < 2; ++i) {

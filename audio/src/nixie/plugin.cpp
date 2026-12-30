@@ -320,7 +320,7 @@ struct Panel : sc::ui::CvBankPanel {
         setPanel(createPanel(asset::plugin(pluginInstance, "res/Nixie.svg"),
                              asset::plugin(pluginInstance, "res/Nixie-dark.svg")));
         auto* chrome =
-            sc::ui::addPanelBrand(*this, pluginInstance, "nixie", 13, 0, true, "SIGNAL CULT AUDIO");
+            sc::ui::addPanelBrand(*this, pluginInstance, "cold cathode", 13, 0, true, "SIGNAL CULT AUDIO");
         sc::ui::addPanelScrews(*this, m);
         sc::ui::addDockLight(*this, m ? &m->linked : nullptr, true);
         auto value = [m](int i) { return m ? m->live[i].load(std::memory_order_relaxed) : defaults[i]; };

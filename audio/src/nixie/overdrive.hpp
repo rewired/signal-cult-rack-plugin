@@ -67,7 +67,7 @@ struct OverdrivePanel : sc::ui::PanelBase {
     explicit OverdrivePanel(Overdrive* m) {
         setModule(m);
         initPanel(pluginInstance, "res/NixieOverdrive.svg", "res/NixieOverdrive-dark.svg", m,
-                  "nixie overdrive", 10, 141, true, "SIGNAL CULT AUDIO");
+                  "cathode overdrive", 10, 141, true, "SIGNAL CULT AUDIO");
         sc::ui::addDockLight(*this, m ? &m->linked : nullptr, false);
         auto* chrome = new sc::ui::ThemeFramebuffer;
         chrome->box.size = box.size;

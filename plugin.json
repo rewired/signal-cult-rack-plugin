@@ -188,7 +188,7 @@
     },
     {
       "slug": "Nixie",
-      "name": "Nixie",
+      "name": "Cold Cathode",
       "description": "IN-12B gas discharge distortion with current and voltage taps, optical CV and ignition triggers",
       "tags": [
         "Distortion",
@@ -199,8 +199,8 @@
     },
     {
       "slug": "NixieOverdrive",
-      "name": "Nixie Overdrive",
-      "description": "Left expander for Nixie with ten digit gates and one decimal point gate",
+      "name": "Cathode Overdrive",
+      "description": "Left expander for Cold Cathode with ten digit gates and one decimal point gate",
       "tags": [
         "Expander"
       ],

@@ -207,6 +207,17 @@
       "manualUrl": "https://docs.signal-cult.works/audio/nixie/#overdrive"
     },
     {
+      "slug": "HotCathode",
+      "name": "Hot Cathode",
+      "description": "Stereo 6P1 directly heated twin triode with variable bias, plate load and supply",
+      "tags": [
+        "Distortion",
+        "Effect",
+        "Visual"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/hot-cathode/#hot-cathode"
+    },
+    {
       "slug": "Dust",
       "name": "Dust",
       "description": "Triggered or free-running stereo microsound voice",

@@ -1,0 +1,193 @@
+#include "../shared/plugin.hpp"
+#include "../tubes/basic.hpp"
+#include <sc/ui.hpp>
+#include <sc/passive_display.hpp>
+#include "glass.hpp"
+
+namespace hot {
+using namespace rack;
+enum Control { Drive, Bias, Load, Supply, Level, Mix, Count };
+static constexpr const char* labels[] = {"Drive", "Bias", "Load", "Supply", "Level", "Mix"};
+static constexpr float defaults[] = {1.f / 6, 2.5f / 3.3f, 1, .28f, .5f, 1};
+static constexpr float range[] = {6, 3.3f, 230, 25, 2, 100};
+static constexpr float offset[] = {0, 0, 100, 5, 0, 0};
+static constexpr const char* units[] = {"x", " V", " kOhm", " V", "x", "%"};
+
+struct Channel {
+    tubes::BasicCircuit circuit;
+    dsp::Upsampler<2, 16> up;
+    dsp::Decimator<2, 16> down;
+    // 32-tap linear phase FIRs, read on the second oversample.
+    float delay[15]{};
+    int head = 0;
+    float dc = 0, light = 0;
+    void reset() {
+        circuit = {};
+        up.reset();
+        down.reset();
+        std::fill_n(delay, 15, 0.f);
+        head = 0;
+        dc = light = 0;
+    }
+    float tick(float x, const float* v, float rate, tubes::OperatingPoint& pt) {
+        float dry = delay[head];
+        delay[head] = x;
+        head = (head + 1) % 15;
+        tubes::BasicCircuit::Settings s{5. + 25. * v[Supply], 3.3 * v[Bias], 100e3 + 230e3 * v[Load]};
+        float block[2];
+        up.process(x, block);
+        for (float& z : block) {
+            auto next = circuit.process(s, .6 * v[Drive] * z, 2. * rate);
+            pt = next.tube;
+            // Undo the common-cathode inversion before parallel mixing.
+            z = -2.f * float(next.audio);
+        }
+        float wet = down.process(block);
+        dc += (wet - dc) * (31.416f / rate);
+        float signal = dry + v[Mix] * (v[Level] * (wet - dc) - dry);
+        light += (float(pt.current.plate * 1e6) - light) * (55.f / rate);
+        return std::clamp(signal, -12.f, 12.f);
+    }
+};
+
+struct HotCathode : sc::ui::CvBankModule {
+    enum { Left = Count, Right };
+    enum { PlateA, PlateB, GridA, GridB, GlowA, GlowB, OutR, OutL, Outputs };
+    Channel channels[2];
+    float smoothed[Count]{};
+    std::atomic<float> live[Count], microamps[2];
+    int frame = 0;
+    bool started = false;
+    HotCathode() {
+        config(2 * Count, Count + 2, Outputs, 0);
+        setDefaultAccent(sc::ProductId::Audio);
+        for (int i = 0; i < Count; i++) {
+            live[i] = defaults[i];
+            configParam(i, 0, 1, defaults[i], labels[i], units[i], 0, range[i], offset[i]);
+            configParam(i + Count, -1, 1, 0, std::string(labels[i]) + " influence", "%", 0, 100);
+            configInput(i, std::string(labels[i]) + " CV");
+        }
+        configInput(Left, "Left / mono");
+        configInput(Right, "Right (normalled from left)");
+        for (int i = 0; i < 2; ++i) {
+            microamps[i] = 18.f;
+            std::string side = i ? "B" : "A";
+            configOutput(PlateA + i, side + " plate voltage (1 V per 3 V)");
+            configOutput(GridA + i, side + " grid current (1 V per 10 uA)");
+            configOutput(GlowA + i, side + " glow envelope");
+        }
+        configOutput(OutL, "Left");
+        configOutput(OutR, "Right");
+        configBypass(Left, OutL);
+        configBypass(Right, OutR);
+    }
+    sc::ui::CvModResult mod(int i) {
+        float v = inputs[i].getVoltage();
+        return sc::ui::evaluateCvModulation(params[i].getValue(), params[i + Count].getValue(),
+                                            std::isfinite(v) ? v : 0.f, -10, 10, false);
+    }
+    void clear() {
+        for (auto& c : channels)
+            c.reset();
+        started = false;
+        frame = 0;
+    }
+    void onSampleRateChange(const SampleRateChangeEvent&) override { clear(); }
+    void onBypass(const BypassEvent&) override { clear(); }
+    void onReset(const ResetEvent& e) override {
+        CvBankModule::onReset(e);
+        clear();
+    }
+    void process(const ProcessArgs& args) override {
+        for (int i = 0; i < Count; ++i) {
+            float target = mod(i).liveNorm;
+            if (!std::isfinite(target))
+                target = defaults[i];
+            smoothed[i] = started
+                              ? smoothed[i] + (target - smoothed[i]) * std::min(1.f, 2000.f * args.sampleTime)
+                              : target;
+            if (!frame)
+                live[i].store(smoothed[i], std::memory_order_relaxed);
+        }
+        started = true;
+        float left = inputs[Left].getVoltage();
+        for (int i = 0; i < 2; ++i) {
+            float x = i ? inputs[Right].getNormalVoltage(left) : left;
+            tubes::OperatingPoint pt{};
+            auto& ch = channels[i];
+            float y =
+                ch.tick(std::isfinite(x) ? std::clamp(x, -12.f, 12.f) : 0.f, smoothed, args.sampleRate, pt);
+            outputs[i ? OutR : OutL].setVoltage(y);
+            outputs[PlateA + i].setVoltage(std::clamp(float(pt.plate / 3.), 0.f, 10.f));
+            outputs[GridA + i].setVoltage(std::clamp(float(pt.current.grid * 1e5), 0.f, 10.f));
+            outputs[GlowA + i].setVoltage(std::clamp(ch.light * .25f, 0.f, 10.f));
+            if (!frame)
+                microamps[i].store(ch.light, std::memory_order_relaxed);
+        }
+        frame = (frame + 1) & 31;
+    }
+};
+struct Panel : sc::ui::CvBankPanel {
+    explicit Panel(HotCathode* m) {
+        setModule(m);
+        setPanel(createPanel(asset::plugin(pluginInstance, "res/HotCathode.svg"),
+                             asset::plugin(pluginInstance, "res/HotCathode-dark.svg")));
+        auto* chrome =
+            sc::ui::addPanelBrand(*this, pluginInstance, "hot cathode", 13, 0, true, "SIGNAL CULT AUDIO");
+        sc::ui::addPanelScrews(*this, m);
+        using Card = sc::ui::SectionCard;
+        chrome->addChild(new Card({12, 47}, {108, 228}, Card::Kind::Cv, 6));
+        for (int i = 0; i < Count; i++) {
+            float y = sc::ui::rowY(i);
+            auto* jack = createInputCentered<sc::ui::InputPort>({31, y}, m, i);
+            addInput(jack);
+            auto pair = sc::ui::addCvKnobPair(
+                *this, {101, y}, m, i, i + Count,
+                [m, i] {
+                    sc::ui::CvKnobVisualState state;
+                    state.baseNorm = m ? m->params[i].getValue() : defaults[i];
+                    if (m) {
+                        auto v = m->mod(i);
+                        state.cvConnected = m->inputs[i].isConnected();
+                        state.spanLow = v.spanLow;
+                        state.spanHigh = v.spanHigh;
+                        state.liveNorm = m->live[i].load(std::memory_order_relaxed);
+                    }
+                    return state;
+                },
+                [m]() -> const sc::AccentSpec& {
+                    return m ? m->getAccentSpec() : sc::productAccent(sc::ProductId::Audio);
+                });
+            registerCvRow(jack, 101, pair);
+            chrome->addChild(new sc::ui::Caption({45, y - 8}, {42, 16}, string::uppercase(labels[i]), 8.3f));
+        }
+        chrome->addChild(new Card({12, 279}, {108, 69}, Card::Kind::Input, 2));
+        for (int i = 0; i < 2; ++i) {
+            float y = sc::ui::rowY(7 - i);
+            addInput(createInputCentered<sc::ui::InputPort>({31, y}, m, HotCathode::Left + i));
+            chrome->addChild(new sc::ui::Caption({45, y - 8}, {71, 16}, i ? "IN R" : "IN L / MONO", 8.7f));
+        }
+        chrome->addChild(new Card({378, 47}, {60, 301}, Card::Kind::Output));
+        const char* names[] = {"PLATE A", "PLATE B", "GRID A", "GRID B",
+                               "GLOW A",  "GLOW B",  "OUT R",  "OUT L"};
+        for (int i = 0; i < HotCathode::Outputs; ++i) {
+            float y = sc::ui::rowY(i) + 3.f * (7 - i) / 7;
+            chrome->addChild(new sc::ui::Caption({378, y - 20}, {60, 10}, names[i], 8.f, true));
+            addOutput(createOutputCentered<sc::ui::OutputPort>({408, y}, m, i));
+        }
+        auto* screen = new sc::ui::PassiveDisplay;
+        screen->box = {{126, 47}, {246, 301}};
+        screen->plot = [](NVGcontext* vg, Vec) { Glass{vg}.body(); };
+        screen->emission = [m](NVGcontext* vg, Vec) {
+            auto live = [m](int i) { return m ? m->live[i].load(std::memory_order_relaxed) : defaults[i]; };
+            Glass{vg}.light(m ? m->microamps[0].load() : 20.f, m ? m->microamps[1].load() : 20.f,
+                            5 + 25 * live(Supply), 3.3f * live(Bias), 100 + 230 * live(Load));
+        };
+        addChild(screen);
+    }
+};
+} // namespace hot
+
+void registerHotCathode(rack::Plugin* plugin) {
+    plugin->addModel(rack::createModel<hot::HotCathode, hot::Panel>("HotCathode"));
+}

@@ -177,6 +177,13 @@
       "description": "Left expander for Cold Cathode with ten digit gates and one decimal point gate",
       "tags": ["Expander"],
       "manualUrl": "https://docs.signal-cult.works/audio/nixie/#overdrive"
+    },
+    {
+      "slug": "HotCathode",
+      "name": "Hot Cathode",
+      "description": "Stereo 6P1 directly heated twin triode with variable bias, plate load and supply",
+      "tags": ["Distortion", "Effect", "Visual"],
+      "manualUrl": "https://docs.signal-cult.works/audio/hot-cathode/#hot-cathode"
     }
   ],
   "pluginUrl": "https://github.com/rewired/signal-cult-rack/tree/main/audio",

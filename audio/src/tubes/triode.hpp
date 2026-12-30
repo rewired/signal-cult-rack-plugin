@@ -33,7 +33,12 @@ template <typename Device> class TriodeStage {
     OperatingPoint last{};
     double previousInput = 0.0;
 
-    OperatingPoint solve(const Load& l, double input, double rate) noexcept {
+    struct Open {
+        double operator()(double) const noexcept { return 0.; }
+    };
+
+    template <class Driver>
+    OperatingPoint solve(const Load& l, double input, double rate, const Driver& sink) noexcept {
         if (!(l.plateOhms > 0 && l.gridOhms > 0 && l.couplingFarads >= 0) || !std::isfinite(l.plateOhms) ||
             !std::isfinite(l.gridOhms) || !std::isfinite(l.supply) || !std::isfinite(l.bias) ||
             !std::isfinite(input) || !std::isfinite(l.couplingFarads))
@@ -59,7 +64,8 @@ template <typename Device> class TriodeStage {
         auto current = device.currents(p, g);
         for (int i = 0; i < 16; ++i) {
             double fp = a * p - cross * g + current.plate - rp;
-            double fg = d * g - cross * p + current.grid - rg;
+            double pulled = sink(g);
+            double fg = d * g - cross * p + current.grid + pulled - rg;
             if (std::abs(fp) < 1e-12 && std::abs(fg) < 1e-12)
                 return {p, g, current, true};
             constexpr double h = 1e-5;
@@ -68,7 +74,7 @@ template <typename Device> class TriodeStage {
             double j00 = a + (cp.plate - current.plate) / h;
             double j01 = -cross + (cg.plate - current.plate) / h;
             double j10 = -cross + (cp.grid - current.grid) / h;
-            double j11 = d + (cg.grid - current.grid) / h;
+            double j11 = d + (cg.grid - current.grid + sink(g + h) - pulled) / h;
             double det = j00 * j11 - j01 * j10;
             if (!std::isfinite(det) || det == 0.)
                 break;
@@ -82,7 +88,7 @@ template <typename Device> class TriodeStage {
                     return {};
                 auto test = device.currents(x, y);
                 double ep = (a * x - cross * y + test.plate - rp) / a;
-                double eg = (d * y - cross * x + test.grid - rg) / d;
+                double eg = (d * y - cross * x + test.grid + sink(y) - rg) / d;
                 if (std::max(std::abs(ep), std::abs(eg)) < error) {
                     p = x;
                     g = y;
@@ -104,17 +110,24 @@ template <typename Device> class TriodeStage {
     OperatingPoint reset(const Load& load, double input = 0.) noexcept {
         last = {};
         previousInput = 0.;
-        last = solve(load, input, 0.);
+        last = solve(load, input, 0., Open{});
         if (last.valid)
             previousInput = input;
         return last;
     }
 
     OperatingPoint process(const Load& load, double input, double sampleRate) noexcept {
+        return processDriven(load, input, sampleRate, Open{});
+    }
+
+    // Additional current leaving the grid, evaluated inside the feedback loop.
+    template <class Driver>
+    OperatingPoint processDriven(const Load& load, double input, double sampleRate,
+                                 const Driver& sink) noexcept {
         if (sampleRate > 0 && std::isfinite(sampleRate)) {
             if (!last.valid)
                 return reset(load, input);
-            auto next = solve(load, input, sampleRate);
+            auto next = solve(load, input, sampleRate, sink);
             if (next.valid) {
                 previousInput = input;
                 return last = next;

@@ -1,5 +1,7 @@
 #include "../shared/plugin.hpp"
 #include "../tubes/calibrated.hpp"
+#include "../tubes/ecc83.hpp"
+#include <type_traits>
 #include <sc/ui.hpp>
 #include <sc/passive_display.hpp>
 #include "glass.hpp"
@@ -13,7 +15,27 @@ static constexpr float range[] = {6, 3.3f, 230, 25, 2, 100};
 static constexpr float offset[] = {0, 0, 100, 5, 0, 0};
 static constexpr const char* units[] = {"x", " V", " kOhm", " V", "x", "%"};
 
+constexpr int tubeType = 2 * Count + 1;
+static constexpr float valveRange[] = {6, 4, 78, 150, 2, 100};
+static constexpr float valveOffset[] = {0, -4, 22, 150, 0, 0};
+inline float physical(int i, float value, bool ecc) {
+    return ecc ? valveOffset[i] + valveRange[i] * value : offset[i] + range[i] * value;
+}
+struct TubeQuantity : engine::ParamQuantity {
+    bool ecc() { return module && module->params[tubeType].getValue() >= .5f; }
+    float getDisplayValue() override {
+        return physical(paramId, getValue(), ecc());
+    }
+    void setDisplayValue(float value) override {
+        if (ecc())
+            setValue((value - valveOffset[paramId]) / valveRange[paramId]);
+        else
+            ParamQuantity::setDisplayValue(value);
+    }
+};
+
 struct Channel {
+    tubes::ECC83Circuit valve;
     tubes::BasicCircuit reference;
     tubes::CalibratedCircuit fitted;
     dsp::Upsampler<2, 16> up;
@@ -23,6 +45,7 @@ struct Channel {
     int head = 0;
     float dc = 0, light = 0;
     void reset() {
+        valve = {};
         reference = {};
         fitted = {};
         up.reset();
@@ -36,14 +59,20 @@ struct Channel {
         float dry = delay[head];
         delay[head] = x;
         head = (head + 1) % 15;
-        typename Stage::Settings s{5. + 25. * v[Supply], 3.3 * v[Bias], 100e3 + 230e3 * v[Load]};
+        constexpr bool ecc = std::is_same_v<Stage, tubes::ECC83Circuit>;
+        typename Stage::Settings s;
+        if constexpr (ecc)
+            s = {physical(Supply, v[Supply], true), physical(Bias, v[Bias], true),
+                 1000. * physical(Load, v[Load], true)};
+        else
+            s = {5. + 25. * v[Supply], 3.3 * v[Bias], 100e3 + 230e3 * v[Load]};
         float block[2];
         up.process(x, block);
         for (float& z : block) {
             auto next = circuit.process(s, .6 * v[Drive] * z, 2. * rate);
             pt = next.tube;
             // Undo the common-cathode inversion before parallel mixing.
-            z = -2.f * float(next.audio);
+            z = (ecc ? -1.f / 6 : -2.f) * float(next.audio);
         }
         float wet = down.process(block);
         dc += (wet - dc) * (31.416f / rate);
@@ -57,19 +86,22 @@ struct HotCathode : sc::ui::CvBankModule {
     enum { Left = Count, Right };
     enum { PlateA, PlateB, GridA, GridB, GlowA, GlowB, OutR, OutL, Outputs };
     enum { ModelSelect = 2 * Count };
-    bool original = false;
+    bool original = false, valve = false;
+    float transition = 1, previous[2]{}, anchor[2]{};
+    bool ecc() { return params[tubeType].getValue() >= .5f; }
     Channel channels[2];
     float smoothed[Count]{};
     std::atomic<float> live[Count], microamps[2];
     int frame = 0;
     bool started = false;
     HotCathode() {
-        config(ModelSelect + 1, Count + 2, Outputs, 0);
+        config(tubeType + 1, Count + 2, Outputs, 0);
+        configSwitch(tubeType, 0, 1, 0, "Tube type", {"6P1", "ECC83 / 12AX7"});
         configSwitch(ModelSelect, 0, 1, 1, "Circuit", {"A - Original", "B - Calibrated"});
         setDefaultAccent(sc::ProductId::Audio);
         for (int i = 0; i < Count; i++) {
             live[i] = defaults[i];
-            configParam(i, 0, 1, defaults[i], labels[i], units[i], 0, range[i], offset[i]);
+            configParam<TubeQuantity>(i, 0, 1, defaults[i], labels[i], units[i], 0, range[i], offset[i]);
             configParam(i + Count, -1, 1, 0, std::string(labels[i]) + " influence", "%", 0, 100);
             configInput(i, std::string(labels[i]) + " CV");
         }
@@ -78,8 +110,8 @@ struct HotCathode : sc::ui::CvBankModule {
         for (int i = 0; i < 2; ++i) {
             microamps[i] = 18.f;
             std::string side = i ? "B" : "A";
-            configOutput(PlateA + i, side + " plate voltage (1 V per 3 V)");
-            configOutput(GridA + i, side + " grid current (1 V per 10 uA)");
+            configOutput(PlateA + i, side + " plate voltage (6P1 /3, ECC83 /30)");
+            configOutput(GridA + i, side + " grid current (1 V per 10 uA 6P1, 50 uA ECC83)");
             configOutput(GlowA + i, side + " glow envelope");
         }
         configOutput(OutL, "Left / mono");
@@ -95,6 +127,7 @@ struct HotCathode : sc::ui::CvBankModule {
     void clear() {
         for (auto& c : channels)
             c.reset();
+        transition = 1;
         started = false;
         frame = 0;
     }
@@ -105,9 +138,16 @@ struct HotCathode : sc::ui::CvBankModule {
         clear();
     }
     void process(const ProcessArgs& args) override {
-        bool selectA = params[ModelSelect].getValue() < .5f;
-        if (selectA != original) {
+        bool selectValve = ecc();
+        bool selectA = !selectValve && params[ModelSelect].getValue() < .5f;
+        if (selectA != original || selectValve != valve) {
+            bool ramp = started;
             clear();
+            if (ramp) {
+                transition = 0;
+                std::copy_n(previous, 2, anchor);
+            }
+            valve = selectValve;
             original = selectA;
         }
         for (int i = 0; i < Count; ++i) {
@@ -121,18 +161,23 @@ struct HotCathode : sc::ui::CvBankModule {
                 live[i].store(smoothed[i], std::memory_order_relaxed);
         }
         started = true;
+        transition = std::min(1.f, transition + 200.f * args.sampleTime);
         float left = inputs[Left].getVoltage();
         for (int i = 0; i < 2; ++i) {
             float x = i ? inputs[Right].getNormalVoltage(left) : left;
             tubes::OperatingPoint pt{};
             auto& ch = channels[i];
             x = std::isfinite(x) ? std::clamp(x, -12.f, 12.f) : 0.f;
-            float y = original ? ch.tick(ch.reference, x, smoothed, args.sampleRate, pt)
+            float y = valve ? ch.tick(ch.valve, x, smoothed, args.sampleRate, pt)
+                          : original ? ch.tick(ch.reference, x, smoothed, args.sampleRate, pt)
                                : ch.tick(ch.fitted, x, smoothed, args.sampleRate, pt);
+            if (transition < 1)
+                y = anchor[i] + transition * (y - anchor[i]);
+            previous[i] = y;
             outputs[i ? OutR : OutL].setVoltage(y);
-            outputs[PlateA + i].setVoltage(std::clamp(float(pt.plate / 3.), 0.f, 10.f));
-            outputs[GridA + i].setVoltage(std::clamp(float(pt.current.grid * 1e5), 0.f, 10.f));
-            outputs[GlowA + i].setVoltage(std::clamp(ch.light * .25f, 0.f, 10.f));
+            outputs[PlateA + i].setVoltage(std::clamp(float(pt.plate / (valve ? 30. : 3.)), 0.f, 10.f));
+            outputs[GridA + i].setVoltage(std::clamp(float(pt.current.grid * (valve ? 2e4 : 1e5)), 0.f, 10.f));
+            outputs[GlowA + i].setVoltage(std::clamp(ch.light * (valve ? .005f : .25f), 0.f, 10.f));
             if (!frame)
                 microamps[i].store(ch.light, std::memory_order_relaxed);
         }
@@ -146,27 +191,31 @@ struct Panel : sc::ui::CvBankPanel {
             return;
         menu->addChild(new ui::MenuSeparator);
         const auto id = module->id;
-        const int param = HotCathode::ModelSelect;
-        auto* q = static_cast<engine::SwitchQuantity*>(module->getParamQuantity(param));
-        menu->addChild(createIndexSubmenuItem(
-            q->name, q->labels,
-            [id, param] {
-                auto* m = sc::findModule<HotCathode>(id);
-                return m ? size_t(m->params[param].getValue()) : size_t(0);
-            },
-            [id, param](size_t option) {
-                auto* m = sc::findModule<HotCathode>(id);
-                if (!m || m->params[param].getValue() == float(option))
-                    return;
-                auto* change = new history::ParamChange;
-                change->name = "change " + m->getParamQuantity(param)->name;
-                change->moduleId = id;
-                change->paramId = param;
-                change->oldValue = m->params[param].getValue();
-                change->newValue = float(option);
-                m->getParamQuantity(param)->setValue(float(option));
-                APP->history->push(change);
-            }));
+        auto submenu = [&](int param) {
+            auto* q = static_cast<engine::SwitchQuantity*>(module->getParamQuantity(param));
+            menu->addChild(createIndexSubmenuItem(
+                q->name, q->labels,
+                [id, param] {
+                    auto* m = sc::findModule<HotCathode>(id);
+                    return m ? size_t(m->params[param].getValue()) : size_t(0);
+                },
+                [id, param](size_t option) {
+                    auto* m = sc::findModule<HotCathode>(id);
+                    if (!m || m->params[param].getValue() == float(option))
+                        return;
+                    auto* change = new history::ParamChange;
+                    change->name = "change " + m->getParamQuantity(param)->name;
+                    change->moduleId = id;
+                    change->paramId = param;
+                    change->oldValue = m->params[param].getValue();
+                    change->newValue = float(option);
+                    m->getParamQuantity(param)->setValue(float(option));
+                    APP->history->push(change);
+                }));
+        };
+        submenu(tubeType);
+        if (!static_cast<HotCathode*>(module)->ecc())
+            submenu(HotCathode::ModelSelect);
     }
     explicit Panel(HotCathode* m) {
         setModule(m);
@@ -219,11 +268,13 @@ struct Panel : sc::ui::CvBankPanel {
         }
         auto* screen = new sc::ui::PassiveDisplay;
         screen->box = {{126, 47}, {246, 301}};
-        screen->plot = [](NVGcontext* vg, Vec) { Glass{vg}.body(); };
+        screen->plot = [m](NVGcontext* vg, Vec) { Glass{vg}.body(m && m->ecc()); };
         screen->emission = [m](NVGcontext* vg, Vec) {
             auto live = [m](int i) { return m ? m->live[i].load(std::memory_order_relaxed) : defaults[i]; };
+            bool ecc = m && m->ecc();
             Glass{vg}.light(m ? m->microamps[0].load() : 20.f, m ? m->microamps[1].load() : 20.f,
-                            5 + 25 * live(Supply), 3.3f * live(Bias), 100 + 230 * live(Load));
+                            physical(Supply, live(Supply), ecc), physical(Bias, live(Bias), ecc),
+                            physical(Load, live(Load), ecc), ecc);
         };
         addChild(screen);
     }

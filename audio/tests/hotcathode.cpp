@@ -10,8 +10,10 @@ int main() {
     contextSet(&ctx);
     {
         HotCathode m;
-        for (int model : {0, 1}) {
-            m.params[HotCathode::ModelSelect].setValue(model);
+        for (int model : {0, 1, 2}) {
+            m.params[tubeType].setValue(model == 2);
+            m.params[Supply].setValue(model == 2 ? 2.f/3 : defaults[Supply]);
+            m.params[HotCathode::ModelSelect].setValue(model ? 1 : 0);
             m.params[Bias].setValue(model ? defaults[Bias] : 2.5f / 3.3f);
             for (float rate : {44100.f, 48000.f, 96000.f, 192000.f}) {
                 m.clear();
@@ -63,6 +65,15 @@ int main() {
                     assert(m.outputs[m.OutL].getVoltage() == (i == 15 ? 1 : 0));
                 }
             }
+        }
+        for (int i = 0; i < 8192; ++i) {
+            m.params[tubeType].setValue((i / 317) % 2);
+            m.params[Mix].setValue(1);
+            m.inputs[m.Left].setVoltage(5.f * std::sin(i * .07));
+            m.process({48000, 1.f / 48000, i});
+            assert(m.valve == bool((i / 317) % 2));
+            for (auto& o : m.outputs)
+                assert(std::isfinite(o.getVoltage()) && std::abs(o.getVoltage()) <= 12);
         }
     }
     contextSet(nullptr);

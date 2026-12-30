@@ -138,6 +138,8 @@ test-tubes:
 	./build/check-tubes
 	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/basic.cpp -o build/check-basic
 	./build/check-basic
+	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/ecc83.cpp -o build/check-ecc83
+	./build/check-ecc83
 
 .PHONY: test-tube-distortion
 test-tube-distortion:

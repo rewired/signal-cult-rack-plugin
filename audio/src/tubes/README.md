@@ -27,6 +27,32 @@ and grid-to-plate feedback. Anode load, bias and supply belong to the circuit.
 For another topology, reuse the device law with the corresponding nodal equations.
 A moving cathode or a screen grid needs additional circuit nodes.
 
+## ECC83 / 12AX7
+
+The Tube type menu switches between the original 6P1 family and an
+indirectly heated ECC83. Parameter 13 defaults to 6P1. Parameter 12 retains
+the 6P1 circuit setting. A type change preserves normalized controls,
+resets capacitor state and interpolates from the last audio sample for 5 ms.
+
+[JJ ECC83S](https://www.jj-electronic.com/images/stories/product/preamplifying_tubes/pdf/ecc83s.pdf)
+provides the capacitances, typical rating and plate curves. The current
+law extends the [Koren form](https://www.dafx.de/paper-archive/2010/DAFx10/MacakSchimmel_DAFx10_P12.pdf)
+with a grid offset and low-voltage knee. Run `python tests/fit_ecc83.py`
+from audio with NumPy and SciPy. It fits 40 positive-current curve samples
+and the 250 V, −2 V nominal rating. On 21 held-out points the RMS error is
+0.058 mA, with a 0.193 mA maximum. At the rating the fit gives 1.200 mA,
+1.605 mS and 62.4 kΩ. These DC comparisons do not establish harmonic accuracy.
+
+The fixed-bias simulation uses a 1 MΩ grid return, 33 kΩ stopper and
+22 nF coupling capacitor. The plate drives a buffered 22 nF / 1 MΩ output.
+At 250 V supply, −1.30 V bias and 100 kΩ load the simulated idle current
+is 0.899 mA. The small-signal gain is about 58 before Rack scaling.
+Use the same input scaling as the 6P1 and divide the inverted plate AC
+signal by six before LEVEL. This is a fixed gain adjustment. The plate
+lookup clamps to 0–300 V and grid to −6 through +2 V. Positive grid
+current uses an estimated square law. The heater stays warm. No hum,
+mechanical pickup or section mismatch is modeled.
+
 ## B — calibrated 6P1
 
 The Circuit menu selects A (the original transfer below) or B (default).

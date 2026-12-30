@@ -181,7 +181,7 @@
     {
       "slug": "HotCathode",
       "name": "Hot Cathode",
-      "description": "Stereo 6P1 directly heated twin triode with variable bias, plate load and supply",
+      "description": "Stereo 6P1 or ECC83 / 12AX7 twin triode with variable bias, plate load and supply",
       "tags": ["Distortion", "Effect", "Visual"],
       "manualUrl": "https://docs.signal-cult.works/audio/hot-cathode/#hot-cathode"
     }

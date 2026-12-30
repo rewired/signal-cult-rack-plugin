@@ -102,7 +102,7 @@ struct Glass {
         oval(122, 8, 1.3f, .9f, color(0xfffaf2));
         for (int i = -3; i <= 3; ++i) {
             float x = 123 + 7 * i;
-            metal(x - 1.1f, 143, 2.2f, 38 - i*i*.35f, .7f, color(0x474038), color(0xe2d5be));
+            metal(x - 1.1f, 143, 2.2f, 10, .7f, color(0x474038), color(0xe2d5be));
             line(x, 147, x - i*2, 128, color(0xdbbaa0), .9f);
             line(x - i*2, 128, x - i*2, 115, color(0xb69274), .75f);
         }
@@ -147,11 +147,28 @@ struct Glass {
         nvgFillPaint(vg, nvgLinearGradient(vg, 0, 24, 0, 49, color(0xffffff, 179), color(0xffffff, 0)));
         nvgFill(vg);
         line(150, 42, 150, 122, color(0xfef5eb, 60), .6f);
-        oval(123, 157, 26, 3, color(0xb0a598));
-        metal(97, 157, 52, 16, 3, color(0xfff5e4), color(0x7d7166));
-        metal(97, 157, 12, 16, 3, color(0x988977), color(0xf7ebd8));
-        oval(123, 157, 25, 2.3f, color(0x514b47));
-        oval(123, 156, 21, 1.6f, color(0x998e7e));
+        // The Noval pins enter a recessed ceramic socket. The mounting
+        // flange hides both the contacts and the underside of the base.
+        oval(123, 173, 47, 5, color(0, 170));
+        oval(123, 168, 42, 4, color(0x474648));
+        fade(81, 168, 84, 5, 2, color(0x484747), color(0x1b1b1c));
+        for (int x : {88, 158}) {
+            oval(x, 168, 3, 1.5f, color(0x100f10));
+            oval(x, 167.6f, 2.3f, 1, color(0x93908a));
+            line(x - 1.6f, 167.5f, x + 1.6f, 167.5f, color(0x282728), .55f);
+        }
+        oval(123, 168, 34, 3, color(0x0b0b0d));
+        oval(123, 167, 30, 2.8f, color(0x857867));
+        metal(93, 154, 60, 13, 1, color(0x716356), color(0xdacdb6));
+        metal(93, 154, 23, 13, 1, color(0x7d7061), color(0xece2d2));
+        metal(116, 154, 37, 13, 1, color(0xece2d2), color(0x75695c));
+        fade(93, 156, 60, 10, 1, color(0x170e09, 99), color(0x322c27, 0));
+        oval(123, 154, 31, 4.2f, color(0xe9dfca));
+        oval(123, 153.7f, 27, 3.1f, color(0x6a5a4b));
+        oval(123, 153, 25, 2.6f, color(0x231e19));
+        oval(123, 152.2f, 22, 2.2f, color(0x67625a));
+        oval(123, 151.7f, 21, 1.7f, color(0x212020));
+        line(103, 158, 142, 158, color(0xfff8ec, 100), .5f);
     }
     void heater() {
         for (int x : {111, 135})

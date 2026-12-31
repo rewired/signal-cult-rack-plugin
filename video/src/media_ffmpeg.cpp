@@ -1143,9 +1143,13 @@ bool VideoEncoder::commitFrame(std::string& error) {
 }
 
 bool VideoEncoder::repeat(std::string& error) {
-	if (impl->buffer.is_open())
+	if (impl->buffer.is_open()) {
+		if (impl->runs.empty()) {
+			error = "No frame to repeat";
+			return false;
+		}
 		++impl->runs.back();
-	else if (!impl->sendFrame(error))
+	} else if (!impl->sendFrame(error))
 		return false;
 	++impl->frames;
 	return true;
@@ -1187,7 +1191,10 @@ bool VideoEncoder::finish(std::string& error) {
 			error = "Could not finalize audio";
 			return false;
 		}
-		const auto duration = std::to_wstring(impl->frames / format.rate.fps());
+		std::wostringstream durStream;
+		durStream.imbue(std::locale::classic());
+		durStream << std::fixed << (impl->frames / format.rate.fps());
+		const auto duration = durStream.str();
 		std::vector<std::wstring> args{L"-nostdin", L"-loglevel", L"error", L"-y",
 			L"-i", pathArgument(impl->staging), L"-f", L"f32le", L"-ar", std::to_wstring(format.sampleRate), L"-ac", L"2",
 			L"-i", pathArgument(impl->audioPath), L"-map", L"0:v:0", L"-map", L"1:a:0", L"-c:v", L"copy",

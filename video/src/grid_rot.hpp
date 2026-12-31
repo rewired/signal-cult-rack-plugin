@@ -176,6 +176,13 @@ struct GridRotState : SampledState {
 		int next=(head+1)%depth;
 		glBindFramebuffer(GL_READ_FRAMEBUFFER,readFbo);
 		glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,src.id,0);
+		struct DetachRead {
+			GLuint fbo;
+			~DetachRead() {
+				glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
+				glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,0,0);
+			}
+		} detachRead{readFbo};
 		auto& fbo=layerFbos[next];
 		if(!fbo){
 			glGenFramebuffers(1,&fbo);

@@ -405,9 +405,21 @@ inline CueLookup cueAtTime(const CueDoc& doc, double timeSec, double offsetSec =
     if (lo > 0) idx = int(lo - 1);
     if (idx < 0) return {-1, 0.0, false, &kEmpty};
 
+    if (doc.items[size_t(idx)].endSec >= 0.0 && t > doc.items[size_t(idx)].endSec) {
+        int active = -1;
+        if (doc.format == Format::Srt) {
+            for (int j = idx - 1; j >= 0; --j) {
+                if (doc.items[size_t(j)].endSec >= 0.0 && t <= doc.items[size_t(j)].endSec) {
+                    active = j;
+                    break;
+                }
+            }
+        }
+        if (active < 0)
+            return {-1, 0.0, false, &kEmpty};
+        idx = active;
+    }
     const CueItem& item = doc.items[size_t(idx)];
-    if (item.endSec >= 0.0 && t > item.endSec)
-        return {-1, 0.0, false, &kEmpty};
 
     const double span = (item.endSec > item.startSec)
         ? (item.endSec - item.startSec)
@@ -448,7 +460,7 @@ inline bool readFileBounded(const std::string& path, CueDoc& out, std::string& e
     }
     const auto sz = std::filesystem::file_size(fsPath, ec);
     if (ec || sz == 0 || sz > kMaxFileBytes) {
-        error = sz > kMaxFileBytes ? "File > 256 KiB" : "Empty file";
+        error = ec ? "Cannot read file size" : (sz > kMaxFileBytes ? "File > 256 KiB" : "Empty file");
         return false;
     }
     std::ifstream f(fsPath, std::ios::binary);

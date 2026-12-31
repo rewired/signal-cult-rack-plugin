@@ -318,6 +318,8 @@ void main() {
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,fresh->ebo);
         glBufferData(GL_ELEMENT_ARRAY_BUFFER,scene->indices.size()*sizeof(uint32_t),scene->indices.data(),GL_STATIC_DRAW);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,0);
+        GLint prevPbo=0;
+        glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING,&prevPbo);
         glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
         glPixelStorei(GL_UNPACK_ALIGNMENT,1);
         glPixelStorei(GL_UNPACK_ROW_LENGTH,0);
@@ -341,6 +343,7 @@ void main() {
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
             glGenerateMipmap(GL_TEXTURE_2D);
         }
+        glBindBuffer(GL_PIXEL_UNPACK_BUFFER,GLuint(prevPbo));
         glPopClientAttrib();
         if(!ok) return false;
         cache[key]=fresh;

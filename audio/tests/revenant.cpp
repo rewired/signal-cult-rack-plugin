@@ -108,7 +108,9 @@ static void readerTests() {
     auto partial = m.sample(g);
     m.copied = m.len;
     auto full = m.sample(g);
-    assert(full.l == partial.l && full.r == partial.r && full.l > 1.9f);
+    // The contiguous loop can reduce the taps in SIMD order.
+    assert(std::abs(full.l - partial.l) < 2e-6f && std::abs(full.r - partial.r) < 2e-6f);
+    assert(full.l > 1.9f && full.r < -1.9f);
 }
 
 int main() {

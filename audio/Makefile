@@ -136,7 +136,7 @@ test-ambience-rack:
 .PHONY: test-revenant
 test-revenant:
 	@mkdir -p build
-	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/revenant.cpp -o build/check-revenant
+	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -ffast-math -fno-finite-math-only tests/revenant.cpp -o build/check-revenant
 	./build/check-revenant
 
 .PHONY: test-tubes

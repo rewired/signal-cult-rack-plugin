@@ -270,10 +270,13 @@ struct Engine {
     }
     double advance(double pos, double step) const {
         pos += step;
-        // Adding the length to a tiny negative remainder can round up to len.
-        if (pos < 0) pos += len;
-        if (pos >= len) pos -= len;
-        return pos;
+        if (pos < 0) {
+            // Materialize the rounded sum before comparing. Fast-math can
+            // otherwise simplify (pos + len >= len) to (pos >= 0).
+            volatile double wrapped = pos + len;
+            return wrapped >= len ? 0. : wrapped;
+        }
+        return pos >= len ? pos - len : pos;
     }
     int wrap(int p) const { return p >= len ? p - len : p < 0 ? p + len : p; }
     Stereo read(int k, int i) const {

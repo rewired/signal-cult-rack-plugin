@@ -119,8 +119,12 @@ struct FormatMasterPanel : Panel {
 			menu->addChild(createCheckMenuItem("Digital video cables", "",
 				[id] { auto* m = sc::findModule<FormatMaster>(id); return m && m->digitalCables.load(); },
 				[id] {
-					if (auto* m = sc::findModule<FormatMaster>(id))
-						m->digitalCables.store(!m->digitalCables.load());
+					if (auto* m = sc::findModule<FormatMaster>(id)) {
+						const bool before = m->digitalCables.load();
+						m->digitalCables.store(!before);
+						sc::pushPropertyAction<FormatMaster, bool>(m, "toggle digital video cables", before, !before,
+							[](FormatMaster* fm, bool v) { fm->digitalCables.store(v); });
+					}
 				}));
 			menu->addChild(createCheckMenuItem("Half-size live canvas", "",
 				[id] { auto* m = sc::findModule<FormatMaster>(id); return m && m->halfPreview; },

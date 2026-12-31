@@ -176,7 +176,7 @@ struct CvParamWidget : app::Knob {
 
 	void showCvSettings() {
 		if (auto* quantity = getParamQuantity())
-			openCvSettings(*modulation, quantity->getLabel());
+			openCvSettings(*modulation, quantity->getLabel(), module ? module->id : -1);
 	}
 
 	void onButton(const ButtonEvent& event) override {

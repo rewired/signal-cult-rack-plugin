@@ -100,9 +100,27 @@ static void readerTests() {
         }
     }
     assert(energy[Linear] > 900 && energy[Sinc] < energy[Linear] * .0001);
+    g.pos = 128.25;
+    m.held = true;
+    m.heldStart = 0;
+    std::fill(m.snapshot.begin(), m.snapshot.end(), Stereo{2, -2});
+    m.copied = 256;
+    auto partial = m.sample(g);
+    m.copied = m.len;
+    auto full = m.sample(g);
+    assert(full.l == partial.l && full.r == partial.r && full.l > 1.9f);
 }
 
 int main() {
+    {
+        Engine e;
+        e.prepare(0);
+        assert(e.sr == 8000);
+        assert(e.advance(std::nextafter(.5, 0.), -.5) == 0);
+        assert(e.advance(std::nextafter(1., 0.), -1.) == 0);
+        assert(e.advance(.25, -.5) == e.len - .25);
+        assert(e.advance(e.len - .5, .5) == 0);
+    }
     clockTests();
     readerTests();
 

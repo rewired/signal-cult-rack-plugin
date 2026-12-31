@@ -637,6 +637,8 @@ struct DimensionField : ui::TextField {
 
 template <typename Source>
 static void editFreeSize(Source* pattern) {
+	if (!pattern) return;
+	const int64_t id = pattern->id;
 	auto* menu = createMenu();
 	auto* message = createMenuLabel("1–4096 px per dimension. Enter to apply.");
 	menu->addChild(message);
@@ -648,16 +650,19 @@ static void editFreeSize(Source* pattern) {
 	height->setText(std::to_string(oldSize.height));
 	width->nextField = height;
 	height->prevField = width;
-	width->apply = height->apply = [=] {
+	width->apply = height->apply = [id, width, height, message] {
+		auto* target = sc::findModule<Source>(id);
+		if (!target)
+			return true;
 		const int w = parseDimension(width->text);
 		const int h = parseDimension(height->text);
 		if (!w || !h) {
 			message->text = "Enter two whole numbers from 1 to 4096";
 			return false;
 		}
-		pattern->getParamQuantity(Source::FREE_WIDTH)->setValue(w);
-		pattern->getParamQuantity(Source::FREE_HEIGHT)->setValue(h);
-		pattern->getParamQuantity(Source::RESOLUTION)->setValue(freeMode);
+		target->getParamQuantity(Source::FREE_WIDTH)->setValue(w);
+		target->getParamQuantity(Source::FREE_HEIGHT)->setValue(h);
+		target->getParamQuantity(Source::RESOLUTION)->setValue(freeMode);
 		return true;
 	};
 	menu->addChild(createMenuLabel("Width (px)"));
@@ -670,6 +675,8 @@ static void editFreeSize(Source* pattern) {
 
 template <typename Source>
 static void openResolutions(Source* pattern) {
+	if (!pattern) return;
+	const int64_t id = pattern->id;
 	auto* menu = createMenu();
 	for (int first = 0; first < freeMode;) {
 		int end = first + 1;
@@ -678,17 +685,26 @@ static void openResolutions(Source* pattern) {
 			++end;
 		const int current = pattern->resolutionMode();
 		const std::string selected = current >= first && current < end ? "✔" : "";
-		menu->addChild(createSubmenuItem(std::string(ratio), selected, [pattern, first, end](ui::Menu* submenu) {
+		menu->addChild(createSubmenuItem(std::string(ratio), selected, [id, first, end](ui::Menu* submenu) {
 			for (int index = first; index < end; ++index) {
 				submenu->addChild(createCheckMenuItem(sizeLabel(presets[index].size), "",
-					[pattern, index] { return pattern->resolutionMode() == index; },
-					[pattern, index] { pattern->getParamQuantity(Source::RESOLUTION)->setValue(index); }));
+					[id, index] {
+						auto* m = sc::findModule<Source>(id);
+						return m && m->resolutionMode() == index;
+					},
+					[id, index] {
+						if (auto* m = sc::findModule<Source>(id))
+							m->getParamQuantity(Source::RESOLUTION)->setValue(index);
+					}));
 			}
 		}));
 		first = end;
 	}
 	menu->addChild(createMenuItem("Free…", pattern->resolutionMode() == freeMode ? "✔" : "",
-		[pattern] { editFreeSize(pattern); }));
+		[id] {
+			if (auto* m = sc::findModule<Source>(id))
+				editFreeSize(m);
+		}));
 }
 
 // The module advances phase at audio rate. Rendering only samples it and
@@ -1240,8 +1256,18 @@ struct MonitorPanel : Panel, VideoConsumer {
 
 	void appendContextMenu(ui::Menu* menu) override {
 		Panel::appendContextMenu(menu);
-		menu->addChild(createMenuItem("Fullscreen preview", "", [this] { openFullscreen(); }));
-		menu->addChild(createMenuItem("Open preview window", "", [this] { openWindow(); }));
+		if (!module) return;
+		const int64_t id = module->id;
+		auto findSelf = [id]() -> MonitorPanel* {
+			auto* w = APP && APP->scene && APP->scene->rack ? APP->scene->rack->getModule(id) : nullptr;
+			return dynamic_cast<MonitorPanel*>(w);
+		};
+		menu->addChild(createMenuItem("Fullscreen preview", "", [findSelf] {
+			if (auto* self = findSelf()) self->openFullscreen();
+		}));
+		menu->addChild(createMenuItem("Open preview window", "", [findSelf] {
+			if (auto* self = findSelf()) self->openWindow();
+		}));
 	}
 
 	void draw(const DrawArgs& args) override {

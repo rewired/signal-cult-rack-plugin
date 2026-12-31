@@ -761,12 +761,31 @@ struct RasterRupturePanel : EvaluationPanel<VideoNode, RasterRuptureState> {
 	void appendContextMenu(ui::Menu* menu) override {
 		Panel::appendContextMenu(menu);
 		auto* rr = static_cast<Effect*>(module);
-		menu->addChild(createSubmenuItem("Raster Rupture presets", "", [this](ui::Menu* submenu) { presetMenu(submenu); }));
-		menu->addChild(createMenuItem("Import preset JSON…", "", [this] { importPreset(); }));
-		menu->addChild(createMenuItem("Export preset JSON…", "", [this] { exportPreset(); }));
-		menu->addChild(createMenuItem("Ink color…", "", [this, rr] { editColor(rr->ink, "Ink color"); }));
-		menu->addChild(createMenuItem("Image tint…", "", [this, rr] { editColor(rr->accentColor, "Image tint"); }));
+		if (!rr) return;
 		const int64_t id = rr->id;
+		auto findSelf = [id]() -> RasterRupturePanel* {
+			auto* w = APP && APP->scene && APP->scene->rack ? APP->scene->rack->getModule(id) : nullptr;
+			return dynamic_cast<RasterRupturePanel*>(w);
+		};
+		menu->addChild(createSubmenuItem("Raster Rupture presets", "", [findSelf](ui::Menu* submenu) {
+			if (auto* self = findSelf()) self->presetMenu(submenu);
+		}));
+		menu->addChild(createMenuItem("Import preset JSON…", "", [findSelf] {
+			if (auto* self = findSelf()) self->importPreset();
+		}));
+		menu->addChild(createMenuItem("Export preset JSON…", "", [findSelf] {
+			if (auto* self = findSelf()) self->exportPreset();
+		}));
+		menu->addChild(createMenuItem("Ink color…", "", [findSelf, id] {
+			auto* self = findSelf();
+			auto* m = sc::findModule<Effect>(id);
+			if (self && m) self->editColor(m->ink, "Ink color");
+		}));
+		menu->addChild(createMenuItem("Image tint…", "", [findSelf, id] {
+			auto* self = findSelf();
+			auto* m = sc::findModule<Effect>(id);
+			if (self && m) self->editColor(m->accentColor, "Image tint");
+		}));
 		menu->addChild(createCheckMenuItem("Invert mask", "",
 			[id] { auto* m = sc::findModule<Effect>(id); return m && m->choice(Effect::INVERT) != 0; },
 			[id] {

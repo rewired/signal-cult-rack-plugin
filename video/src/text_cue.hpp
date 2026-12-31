@@ -367,13 +367,15 @@ struct TextCuePanel : Panel {
 			[] { return "Load .lrc / .srt"; },
 			[m] {
 				if (!m) return;
+				const int64_t id = m->id;
 				auto* filters = osdialog_filters_parse("Lyrics / Subtitles:lrc,srt,txt");
 				char* p = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);
 				osdialog_filters_free(filters);
 				if (!p) return;
 				std::string path(p);
 				std::free(p);
-				loadFile(m, path);
+				if (auto* target = sc::findModule<TextCue>(id))
+					loadFile(target, path);
 			})->symbol("folder_open", true);
 		auto* reload = selectionButton(*this, {40,45}, {24,24},
 			[] { return "Reload"; },

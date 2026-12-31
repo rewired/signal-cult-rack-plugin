@@ -189,12 +189,24 @@ struct CvParamWidget : app::Knob {
 	}
 
 	void appendContextMenu(ui::Menu* menu) override {
-		if (!modulation)
+		if (!modulation || !module)
 			return;
-		menu->addChild(createMenuItem("CV modulation\u2026", cvSettingsShortcut, [this] { showCvSettings(); }));
+		const int64_t mid = module->id;
+		const int pid = paramId;
+		auto findSelf = [mid, pid]() -> CvParamWidget* {
+			auto* panel = APP && APP->scene && APP->scene->rack ? APP->scene->rack->getModule(mid) : nullptr;
+			return panel ? dynamic_cast<CvParamWidget*>(panel->getParam(pid)) : nullptr;
+		};
+		menu->addChild(createMenuItem("CV modulation\u2026", cvSettingsShortcut, [findSelf] {
+			if (auto* self = findSelf())
+				self->showCvSettings();
+		}));
 		const float depth = modulation->depth.load(std::memory_order_relaxed);
 		menu->addChild(createMenuLabel(string::f("CV depth %+.0f%%", depth * 100.f)));
-		menu->addChild(createMenuItem("Clear Influence", "", [this] { clearInfluence(); }));
+		menu->addChild(createMenuItem("Clear Influence", "", [findSelf] {
+			if (auto* self = findSelf())
+				self->clearInfluence();
+		}));
 	}
 };
 

@@ -301,18 +301,23 @@ struct BucketRotPanel : EvaluationPanel<VideoNode, BucketRotState> {
 		signalIn(B::CLOCK_IN,2,"CLOCK");
 		selectionButton(*this,Vec(128,footerChoiceY),Vec(275,24),[m]{
 			return m?m->nameOfPreset():std::string(B::presets[0]);
-		},[this,m]{
+		},[m]{
 			if (!m) return;
+			const int64_t id = m->id;
 			auto menu=createMenu();
-			for (int p=0;p<4;++p) menu->addChild(createMenuItem(B::presets[p],"",[this,m,p]{
+			for (int p=0;p<4;++p) menu->addChild(createMenuItem(B::presets[p],"",[id,p]{
+				auto* w = APP && APP->scene && APP->scene->rack ? APP->scene->rack->getModule(id) : nullptr;
+				auto* self = dynamic_cast<BucketRotPanel*>(w);
+				auto* target = sc::findModule<B>(id);
+				if (!self || !target) return;
 				auto change=new history::ModuleChange;
 				change->name="load Bucket Rot preset";
-				change->moduleId=m->id;
-				change->oldModuleJ=toJson();
-				for (int i=0;i<B::RIDE;++i) m->setPresetControl(i,B::setting(p,i),i);
-				for (int i=B::RIDE;i<B::PARAMS;++i) m->getParamQuantity(i)->setValue(B::setting(p,i));
-				resetVideo();
-				change->newModuleJ=toJson();
+				change->moduleId=id;
+				change->oldModuleJ=self->toJson();
+				for (int i=0;i<B::RIDE;++i) target->setPresetControl(i,B::setting(p,i),i);
+				for (int i=B::RIDE;i<B::PARAMS;++i) target->getParamQuantity(i)->setValue(B::setting(p,i));
+				self->resetVideo();
+				change->newModuleJ=self->toJson();
 				APP->history->push(change);
 			}));
 		});

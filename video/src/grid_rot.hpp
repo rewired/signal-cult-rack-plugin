@@ -354,16 +354,24 @@ struct GridRotPanel : EvaluationPanel<VideoNode, GridRotState> {
 		inputSection(2); videoIn(G::IMAGE); resetIn(m,G::RESET,1); videoOut();
 		selectionButton(*this,Vec(88,footerChoiceY),Vec(240,24),[m]{return m?m->look():std::string("Random Drops");},[this] {
 			if (!fx) return;
+			const int64_t id = fx->id;
 			auto menu=createMenu();
-			for (auto& p:gr::kFactoryPresets) menu->addChild(createMenuItem(p.name,"",[this,&p] {
-				auto change=new history::ModuleChange;
-				change->name="load Grid Rot preset";
-				change->moduleId=fx->id;
-				change->oldModuleJ=toJson();
-				fx->apply(p);
-				change->newModuleJ=toJson();
-				APP->history->push(change);
-			}));
+			for (const auto& p:gr::kFactoryPresets) {
+				const auto* preset = &p;
+				menu->addChild(createMenuItem(p.name,"",[id,preset] {
+					auto* w = APP && APP->scene && APP->scene->rack ? APP->scene->rack->getModule(id) : nullptr;
+					auto* self = dynamic_cast<GridRotPanel*>(w);
+					auto* target = sc::findModule<G>(id);
+					if (!self || !target) return;
+					auto change=new history::ModuleChange;
+					change->name="load Grid Rot preset";
+					change->moduleId=id;
+					change->oldModuleJ=self->toJson();
+					target->apply(*preset);
+					change->newModuleJ=self->toJson();
+					APP->history->push(change);
+				}));
+			}
 		});
 		int index=0;
 		for (int id:{gr::motion,30,29}) {

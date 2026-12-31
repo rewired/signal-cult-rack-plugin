@@ -505,9 +505,10 @@ std::string ExtraQuantity::getLabel() {
     auto title=extra(std::lround(static_cast<FilterRite*>(module)->shown(TYPE)),paramId);
     return title.empty()?name+" (inactive)":title;
 }
+static Model* filterRiteModel=nullptr;
 void ControlModule::process(const ProcessArgs&){
-    auto* host=dynamic_cast<FilterRite*>(rightExpander.module);
-    if(!host)return;
+    if(!rightExpander.module||rightExpander.module->model!=filterRiteModel)return;
+    auto* host=static_cast<FilterRite*>(rightExpander.module);
     auto& msg=*static_cast<CvFrame*>(host->leftExpander.producerMessage);
     msg.addressed=inputs[0].isConnected();msg.address=finiteOrZero(inputs[0].getVoltage());
     msg.step=finiteOrZero(inputs[1].getVoltage());msg.rst=finiteOrZero(inputs[2].getVoltage());
@@ -517,6 +518,6 @@ void ControlModule::process(const ProcessArgs&){
 #include "panel.hpp"
 }
 void registerFilterRite(Plugin* p) {
-    p->addModel(createModel<FilterRite,FilterWidget>("FilterRite"));
+    filterRiteModel=createModel<FilterRite,FilterWidget>("FilterRite");p->addModel(filterRiteModel);
     controlModel=createModel<ControlModule,ControlWidget>("FilterRiteCV");p->addModel(controlModel);
 }

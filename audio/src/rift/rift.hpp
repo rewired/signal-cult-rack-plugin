@@ -303,7 +303,7 @@ struct Rift : Base {
             configOutput(i, std::string(outs[i]) + (i >= X && i <= Z ? " (A/B, ±5 V)" : ""));
     }
     void onReset(const ResetEvent& e) override {
-        Module::onReset(e);
+        Base::onReset(e);
         core.reset();
         echoes.reset();
         relation = {};
@@ -385,7 +385,7 @@ struct Rift : Base {
             for (int i = 0; i < 2; ++i) {
                 s.model[i] = choice(ModelA + i);
                 s.pitch[i] = clean(inputs[PitchA + i].getVoltage());
-                s.in[i] = inputs[InA + i].getVoltage();
+                s.in[i] = clean(inputs[InA + i].getVoltage());
             }
             if (inputs[VideoIn].isConnected())
                 applyField(s);

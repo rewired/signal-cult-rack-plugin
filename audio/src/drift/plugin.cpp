@@ -578,8 +578,11 @@ struct Drift : sc::ui::CvBankModule {
         if (formPos >= 0 && !val(FormOn))
             rewindForm();
         const int timing = val(ChordTiming);
+        bool anyStarted = false;
+        for (const auto& tr : v)
+            if (tr.started) { anyStarted = true; break; }
         // Quarter pulses remain unchanged. Interpolate sixteenths between edges.
-        bool moving = run && !freeze && (!waiting || v[0].started);
+        bool moving = run && !freeze && (!waiting || anyStarted);
         double fraction = ext ? elapsed / period : beat;
         int phase16 = tick ? 0 : std::clamp(int(4*fraction+1e-9),0,3);
         bool gridEdge = moving && (tick || (quarterPhase >= 0 && phase16 > quarterPhase &&
@@ -648,7 +651,7 @@ struct Drift : sc::ui::CvBankModule {
             lastFilling = fillNow;
             filling.store(fillNow, std::memory_order_relaxed);
         }
-        bool motion = run && !freeze && (!waiting || v[0].started) && (!ext || (locked && elapsed < period));
+        bool motion = run && !freeze && (!waiting || anyStarted) && (!ext || (locked && elapsed < period));
         if (launched && !ext && !sync)
             period = bpmPeriod();
         double delta = ext ? a.sampleTime / period : 1. / (a.sampleRate * period);

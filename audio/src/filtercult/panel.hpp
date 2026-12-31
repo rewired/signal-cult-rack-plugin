@@ -200,6 +200,11 @@ struct ControlWidget:ModuleWidget {
             dial->geom=sc::ui::encoderGeometry(36);dial->box.size={36,36};dial->box.pos={76,y-18};
             auto mapped=[=](){auto m=adjacent(c);return m&&!auxName(m->modelAt(m->selectedStep()),i).empty();};
             dial->isMappedFn=mapped;
+            dial->accentFn=[=]() -> const sc::AccentSpec& {
+                auto m=adjacent(c);
+                const int idx=m?std::clamp(int(std::lround(m->params[COLOR].getValue())),0,5):4;
+                return sc::kAccentColors[idx];
+            };
             dial->stateFn=[=](){
                 sc::ui::CvKnobVisualState s;s.active=mapped();
                 auto m=adjacent(c);if(!m)return s;
@@ -232,8 +237,10 @@ struct ControlWidget:ModuleWidget {
             };
             dial->onDragFinishFn=[=](bool){
                 auto m=sc::findModule<FilterRite>(drag->module);if(!m)return;
+                const float after=m->params[drag->param].getValue();
+                if(after==drag->before)return;
                 auto h=new history::ParamChange;h->moduleId=m->id;h->paramId=drag->param;h->name="change filter rite cv parameter";
-                h->oldValue=drag->before;h->newValue=m->params[drag->param].getValue();APP->history->push(h);
+                h->oldValue=drag->before;h->newValue=after;APP->history->push(h);
             };
             dial->onDoubleClickResetFn=[=](bool ring){
                 if(auto m=adjacent(c)){

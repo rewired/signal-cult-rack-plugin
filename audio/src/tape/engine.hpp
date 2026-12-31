@@ -253,7 +253,11 @@ class Deck {
     // Called outside process(), once per host rate change.
     void prepare(float sr) {
         if (sr >= 8000 && sr <= 192000) {
-            cells.resize(int(sr * 64));
+            const size_t want = size_t(int(sr * 64));
+            const bool shrink = want < cells.capacity();
+            cells.resize(want);
+            if (shrink)
+                cells.shrink_to_fit();
             strip.prepare(int(sr));
         }
         reset();

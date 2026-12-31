@@ -456,7 +456,7 @@ struct DynamicCvKnob : rack::widget::OpaqueWidget {
     }
 
     void onEnter(const EnterEvent&) override {
-        if (!tooltipTextFn || tooltip)
+        if (!rack::settings::tooltips || !tooltipTextFn || tooltip)
             return;
         tooltip = new rack::ui::Tooltip;
         APP->scene->addChild(tooltip);
@@ -475,7 +475,8 @@ struct DynamicCvKnob : rack::widget::OpaqueWidget {
             return;
         if (e.action == GLFW_PRESS) {
             const float c = geom.size * .5f;
-            adjustInfluence = e.pos.minus(rack::math::Vec(c, c)).norm() > geom.knobRadius + 1.f;
+            const float split = geom.hitRadius > 0.f ? geom.hitRadius : geom.knobRadius + 1.f;
+            adjustInfluence = e.pos.minus(rack::math::Vec(c, c)).norm() > split;
         }
         e.consume(this);
     }

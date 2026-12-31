@@ -323,11 +323,11 @@ class Deck {
 
     Output process(float sr, Stereo input, Controls c, Transport t, HeadPositions target = regular,
                    int loopFrames = 0, HeadPositions delays = {}, bool startTake = false) {
+        input = {clean(input.l), clean(input.r)};
         if (!std::isfinite(sr) || sr < 8000 || sr > 192000)
-            return {};
+            return {input, {}, {}};
         for (auto &x : c)
             x = unit(x);
-        input = {clean(input.l), clean(input.r)};
         bool init = rate != sr;
         if (init) {
             reset();

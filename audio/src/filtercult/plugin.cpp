@@ -202,6 +202,8 @@ struct FilterRite : sc::ModuleBase {
     AnalyzerHistory scope;
 
     std::atomic<bool> notes{false};
+    std::atomic<bool> installing{false};
+    StepData lastStep{};
     int divider=0;
     FilterRite() {
         config(PARAM_END,NOTE+1,2);initSequence();
@@ -359,10 +361,11 @@ struct FilterRite : sc::ModuleBase {
             cvConn[i]=inputs[i].isConnected();
         }
         const auto cv = controlFrame();
-        const int playing=advanceList(cv);
+        const bool updating = installing.load(std::memory_order_acquire);
+        const int playing = updating ? -1 : advanceList(cv);
         const auto& audition=preview.read();
         const int slot=audition.active?-1:playing;
-        const auto step=audition.active?audition.step:readStep(slot);
+        const auto step=audition.active?audition.step:(updating?lastStep:(lastStep=readStep(slot)));
         if(audition.active){
             for(int i=0;i<4;i++){
                 baseVal[browserParam(i)]=audition.main[i];

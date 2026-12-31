@@ -93,6 +93,7 @@ struct RhythmEditor : rack::widget::OpaqueWidget {
         }
     }
     void draw(const DrawArgs& a) override {
+        if(!APP || !APP->window || !APP->window->uiFont) return;
         auto g=a.vg;
         auto p=surfacePalette();
         auto accent=displayAccent(4);
@@ -137,7 +138,7 @@ struct RhythmEditor : rack::widget::OpaqueWidget {
                 if(i && edit.pattern.base==6) edit.pattern.base=3;
             });
         rect(16,151,904,237,p.displayGlass);
-        auto meter=pos.meter;
+        auto meter=pos.meter.valid()?pos.meter:Meter{};
         for(int i=0;i<64;++i) {
             float x=22+(i%16)*56,y=159+(i/16)*56;
             bool active=i<r.size;

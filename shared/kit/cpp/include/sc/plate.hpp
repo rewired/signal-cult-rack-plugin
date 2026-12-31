@@ -26,6 +26,17 @@ struct PlateModule : ModuleBase {
 
     PlateModule() { config(0, 0, 0, 0); }
 
+    void onReset(const ResetEvent& e) override {
+        ModuleBase::onReset(e);
+        {
+            std::lock_guard<std::mutex> lock(guard);
+            name.clear();
+            customAccentHex = -1;
+            fontSize = 0;
+        }
+        bumpUiRevision();
+    }
+
     json_t* dataToJson() override {
         std::lock_guard<std::mutex> lock(guard);
         auto* data = json_object();
@@ -43,9 +54,13 @@ struct PlateModule : ModuleBase {
             const char* text = json_string_value(json_object_get(data, "name"));
             name = text ? text : "";
             auto* color = json_object_get(data, "accent");
-            customAccentHex =
-                json_is_integer(color) ? rack::math::clamp(int(json_integer_value(color)), -1, 0xffffff) : -1;
-            fontSize = rack::math::clamp(int(json_integer_value(json_object_get(data, "size"))), 0, 32);
+            customAccentHex = json_is_integer(color)
+                                  ? int(std::clamp<json_int_t>(json_integer_value(color), -1, 0xffffff))
+                                  : -1;
+            auto* sz = json_object_get(data, "size");
+            fontSize = json_is_integer(sz)
+                           ? int(std::clamp<json_int_t>(json_integer_value(sz), 0, 32))
+                           : 0;
         }
         bumpUiRevision();
     }

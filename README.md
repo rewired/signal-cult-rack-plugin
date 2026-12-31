@@ -5,6 +5,10 @@
 [Download Signal Cult for Rack 2](https://github.com/rewired/signal-cult-rack/releases/latest) for Windows x64, Linux x64, macOS Intel or Apple Silicon. Install one `SignalCult` package for Audio, Video and Link. Each has its own manual and examples. [Patchport](https://docs.signal-cult.works/patchport/) is an optional Windows VST3 host with its own [GitHub release](https://github.com/rewired/signal-cult-rack/releases/tag/patchport-v2.0.42).
 
 
+## What's new in 2.3.1
+
+Revenant handles reverse playback at the buffer boundary, Tension keeps its damping time consistent across sample rates and gearbox silences its outputs on bypass. See the [Audio fixes](CHANGELOG.md) for changes to rotor and both Cathode modules.
+
 ## Source layout
 
 Audio, Video and Link build as one plugin from this repository. The Shared Kit lives in shared/kit.

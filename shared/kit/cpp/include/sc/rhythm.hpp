@@ -110,10 +110,12 @@ struct RhythmSlot {
         out=r.form?r:Rhythm{};
         return true;
     }
-    Rhythm load() const {
+    // UI/JSON-thread blocking read; audio thread must use non-blocking read().
+    Rhythm loadBlocking() const {
         Rhythm r;
         while(!read(r)) {}
         return r;
     }
+    Rhythm load() const { return loadBlocking(); }
 };
 }

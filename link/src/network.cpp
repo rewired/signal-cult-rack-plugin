@@ -112,8 +112,11 @@ std::string wideToUtf8(const wchar_t* src) {
     int needed = WideCharToMultiByte(CP_UTF8, 0, src, -1, nullptr, 0, nullptr, nullptr);
     if (needed <= 1)
         return {};
-    std::string out(size_t(needed - 1), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, src, -1, out.data(), needed, nullptr, nullptr);
+    std::string out(size_t(needed), '\0');
+    int written = WideCharToMultiByte(CP_UTF8, 0, src, -1, out.data(), needed, nullptr, nullptr);
+    if (written <= 1)
+        return {};
+    out.resize(size_t(written - 1));
     return sanitizeName(out, 48);
 }
 #endif

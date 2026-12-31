@@ -1,7 +1,7 @@
 #pragma once
 #include "rhythm.hpp"
 #include "meter.hpp"
-#include <sc/ui.hpp>
+#include "ui.hpp"
 #include <functional>
 #include <cmath>
 
@@ -72,6 +72,9 @@ struct RhythmEditor : rack::widget::OpaqueWidget {
         hover=e.pos.minus(origin).div(scale);
         e.consume(this);
     }
+    void onHoverScroll(const HoverScrollEvent& e) override {
+        e.consume(this);
+    }
     void onButton(const ButtonEvent& e) override {
         e.consume(this);
         if(e.action!=GLFW_PRESS || e.button!=GLFW_MOUSE_BUTTON_LEFT) return;
@@ -86,7 +89,7 @@ struct RhythmEditor : rack::widget::OpaqueWidget {
         e.consume(this);
         if(e.action!=GLFW_PRESS) return;
         if(e.key==GLFW_KEY_ESCAPE) requestDelete();
-        else if(e.key==GLFW_KEY_ENTER) apply();
+        else if(e.key==GLFW_KEY_ENTER || e.key==GLFW_KEY_KP_ENTER) apply();
         else if(e.mods&RACK_MOD_CTRL) {
             if(e.key==GLFW_KEY_C) copyGrid();
             if(e.key==GLFW_KEY_V) pasteGrid();
@@ -121,7 +124,10 @@ struct RhythmEditor : rack::widget::OpaqueWidget {
         rect(0,0,936,596,p.panelTop,9);
         rect(0,0,936,53,p.displayGlass,7);
         text(22,26,"RHYTHM",accent,19);
-        text(144,26,title.substr(0,38),nvgRGB(235,235,235),15);
+        nvgSave(g);
+        nvgIntersectScissor(g,140,0,372,53);
+        text(144,26,title,nvgRGB(235,235,235),15);
+        nvgRestore(g);
         text(520,26,pos.meter.name()+"     "+pos.meter.groups(),accent,15);
         text(799,26,pos.head<0?"STOP":"STEP  "+std::to_string(pos.head+1),nvgRGB(235,235,235),14);
         text(22,84,"LENGTH",p.mutedInk);
@@ -198,6 +204,8 @@ struct RhythmEditor : rack::widget::OpaqueWidget {
 };
 inline void rhythmEditor(std::string title,RhythmEdit edit,bool drift,
                          std::function<bool(RhythmPosition&)> poll,std::function<bool(const RhythmEdit&)> commit) {
+    if(auto* existing=APP->scene->getFirstDescendantOfType<RhythmEditor>())
+        existing->requestDelete();
     auto w=new RhythmEditor;
     w->title=title; w->edit=edit; w->drift=drift; w->poll=poll; w->commit=commit;
     APP->scene->addChild(w);

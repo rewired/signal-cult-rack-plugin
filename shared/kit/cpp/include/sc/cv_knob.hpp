@@ -185,7 +185,7 @@ inline void drawCvKnob(NVGcontext* vg, const CvKnobGeometry& geom, const CvKnobV
     arc(0.f, 1.f, geom.trackWidth, track);
 
     // Modulation span arc
-    if (state.active && state.modulated && state.cvConnected && state.spanLow != state.spanHigh) {
+    if (state.active && state.modulated && state.cvConnected && (state.wrapsSpan || state.spanLow != state.spanHigh)) {
         const NVGcolor rangeInk =
             state.hasAccent ? nvgLerpRGBA(accentColor(accent, dark), gray(0), .18f) : ringInk;
         if (state.wrapsSpan) {

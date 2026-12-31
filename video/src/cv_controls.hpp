@@ -96,7 +96,8 @@ struct CvControl {
 		const bool patched = input.isConnected();
 		float value = base;
 		if (patched && !locked.load(std::memory_order_relaxed)) {
-			const float voltage = input.getVoltage();
+			const float raw = input.getVoltage();
+			const float voltage = std::isfinite(raw) ? raw : 0.f;
 			const float amount = depth.load(std::memory_order_relaxed);
 			const float bias = offset.load(std::memory_order_relaxed);
 			if (additive.load(std::memory_order_relaxed)) {

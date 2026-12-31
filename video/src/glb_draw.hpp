@@ -226,9 +226,12 @@ void main() {
             lit=mix(lit,lit+env.rgb*mix(vec3(1.),color,metal),clamp(envAmt,0.,1.));
         }
         if(reflectGain>0.) {
-            vec3 eye=normalize(vec3(0.,0.,10.)-point);
+            vec3 eyeVec=vec3(0.,0.,10.)-point;
+            vec3 eye=dot(eyeVec,eyeVec)>1.e-12 ? normalize(eyeVec) : vec3(0.,0.,1.);
+            vec3 halfVec=eye+keyDir;
+            vec3 halfDir=dot(halfVec,halfVec)>1.e-12 ? normalize(halfVec) : keyDir;
             float shininess=exp2(mix(7.5,2.5,rough));
-            float specPower=mix(.32,.06,rough)*mix(1.,1.85,metal)*pow(max(0.,dot(n,normalize(eye+keyDir))),shininess);
+            float specPower=mix(.32,.06,rough)*mix(1.,1.85,metal)*pow(max(0.,dot(n,halfDir)),shininess);
             float metalRim=.18*metal*pow(1.-clamp(dot(n,eye),0.,1.),2.5);
             lit+=reflectGain*mix(vec3(1.),color,metal)*(specPower+metalRim);
         }

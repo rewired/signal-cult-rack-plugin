@@ -210,7 +210,7 @@ struct BrokenFm : ResettableEffect<PresetCvModule<brokenFmControls.size() + ADVA
 
 	int carrierShape(const BrokenFmPreset* selected) {
 		const int carrier = choice(CARRIER);
-		return carrier ? carrier - 1 : (selected ? selected->draw.modes[2] : 0);
+		return clamp(carrier ? carrier - 1 : (selected ? selected->draw.modes[2] : 0), 0, 6);
 	}
 
 	int usePresetChoice(int param, int fallback) {

@@ -225,7 +225,7 @@ void main() {
 		auto& m = *static_cast<R*>(module);
 		if (m.isBypassed()) {
 			resetVideo();
-			return readSampledVideo(getInput(R::INITIAL),context);
+			return readVideo(getInput(R::INITIAL),context);
 		}
 		const Size canvas = context.format.canvas({1280,720});
 		const int h = int(m.value(R::CELLS));

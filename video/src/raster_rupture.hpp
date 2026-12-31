@@ -415,8 +415,14 @@ struct RasterRuptureState : SampledState {
 
 	Frame renderNode(const RenderContext& context, int) override {
 		auto* rr = static_cast<Effect*>(module);
+		if (rr->isBypassed()) {
+			paper.release();
+			fibers.release();
+			stablePaper = false;
+			return readVideo(getInput(Effect::VIDEO), context);
+		}
 		const Frame source = readSampledVideo(getInput(Effect::VIDEO), context);
-		if (rr->isBypassed() || !source.texture.id || source.error) {
+		if (!source.texture.id || source.error) {
 			paper.release();
 			fibers.release();
 			stablePaper = false;

@@ -83,7 +83,7 @@ struct PixelRead {
 			glBufferData(GL_PIXEL_PACK_BUFFER,bytes,nullptr,GL_STREAM_READ);
 			GLint actual=0;
 			glGetBufferParameteriv(GL_PIXEL_PACK_BUFFER,GL_BUFFER_SIZE,&actual);
-			if(actual<=0 || size_t(actual)!=bytes) return false;
+			if(actual<=0 || size_t(actual)!=bytes) { capacity=0; return false; }
 			capacity=bytes;
 		}
 		issue();

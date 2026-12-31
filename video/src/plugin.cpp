@@ -82,6 +82,8 @@ struct Pattern : CvModule<4> {
 		const float speed = cv[SPEED].update(getParam(SPEED).getValue(), getInput(SPEED_CV), .4f, -2.f, 2.f);
 		cv[HUE].update(getParam(HUE).getValue(), getInput(HUE_CV), .1f, 0.f, 1.f, true);
 		phase += speed * args.sampleTime * sampleControls.getDivision();
+		if (!std::isfinite(phase))
+			phase = 0.0;
 		phase -= std::floor(phase);
 		framePhase.store(phase, std::memory_order_relaxed);
 #ifdef SC_TAKE_LAB
@@ -381,11 +383,11 @@ struct VideoNode : Panel, VideoEvaluator {
 		if (outlet.lastTime == context.time)
 			return outlet.frame;
 		outlet.rendering = true;
+		struct Finish { bool& active; ~Finish() { active = false; } } finish{outlet.rendering};
 		TargetAccounting accounting(targetBytes);
 		// Feedback may revisit a different outlet of this same node.
 		GpuMeter::Scope timing(profileGpu && !context.offline && !meter.recording?&meter:nullptr);
 		outlet.frame = renderNode(context, output);
-		outlet.rendering = false;
 		outlet.lastTime = context.time;
 		return outlet.frame;
 	}

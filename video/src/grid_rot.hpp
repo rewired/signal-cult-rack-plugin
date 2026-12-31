@@ -194,8 +194,9 @@ struct GridRotState : SampledState {
 	}
 	Frame renderNode(const RenderContext& context,int) override {
 		auto* fx = static_cast<G*>(module);
+		if (fx->isBypassed()) { resetVideo(); return readVideo(getInput(G::IMAGE),context); }
 		auto src=readSampledVideo(getInput(G::IMAGE),context);
-		if (!src.texture.id || fx->isBypassed()) { resetVideo(); return src; }
+		if (!src.texture.id) { resetVideo(); return src; }
 		if (!initShader()) return {{},"Grid Rot shader failed"};
 		auto size=src.texture.size;
 		gr::Values v{};

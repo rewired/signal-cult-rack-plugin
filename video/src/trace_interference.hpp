@@ -82,8 +82,11 @@ struct VectorScope : VideoSynthControls<24,18,1,18,6,24,0,3> {
 		beat=demo?std::fmod(beat+args.sampleTime,2.):0.;
 		for(int j=0;j<3;j++){
 			float peak=0;
-			for(int v=0;v<getInput(EXT_X+j).getChannels();v++)
-				peak=std::max(peak,std::abs(getInput(EXT_X+j).getVoltage(v))*.2f);
+			for(int v=0;v<getInput(EXT_X+j).getChannels();v++){
+				const float raw=getInput(EXT_X+j).getVoltage(v);
+				if(std::isfinite(raw))
+					peak=std::max(peak,std::abs(raw)*.2f);
+			}
 			if(demo && (beat<args.sampleTime*1.1 || step!=int(beat*8))){
 				int n=int(beat*8);
 				peak=j==0?(n==0||n==7||n==10):j==1?(n==4||n==12):(n%2?.38f:.92f);
@@ -94,8 +97,11 @@ struct VectorScope : VideoSynthControls<24,18,1,18,6,24,0,3> {
 		}
 		if(mask){
 			int h=head.load(std::memory_order_relaxed);
-			for(int v=0;v<count;v++)for(int j=0;j<3;j++)
-				samples[(v*3+j)*window+h].store(clamp(getInput(EXT_X+j).getPolyVoltage(v)*.2f,-1.f,1.f),std::memory_order_relaxed);
+			for(int v=0;v<count;v++)for(int j=0;j<3;j++){
+				const float raw=getInput(EXT_X+j).getPolyVoltage(v);
+				const float safe=std::isfinite(raw)?raw:0.f;
+				samples[(v*3+j)*window+h].store(clamp(safe*.2f,-1.f,1.f),std::memory_order_relaxed);
+			}
 			h=(h+1)%window;
 			head.store(h,std::memory_order_release);cursor.store(h,std::memory_order_relaxed);
 		}

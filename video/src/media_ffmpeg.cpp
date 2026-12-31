@@ -639,7 +639,18 @@ struct FfmpegDecoder::Implementation {
 			error = "Video dimensions must be 1–4096 px";
 			return false;
 		}
-		const int rotation = integer(json_object_get(json_array_get(json_object_get(stream, "side_data_list"), 0), "rotation"));
+		int rotation = 0;
+		if (json_t* sideData = json_object_get(stream, "side_data_list"); json_is_array(sideData)) {
+			size_t idx = 0;
+			json_t* item = nullptr;
+			json_array_foreach(sideData, idx, item) {
+				if (json_t* rot = json_object_get(item, "rotation")) {
+					rotation = integer(rot);
+					if (rotation != 0)
+						break;
+				}
+			}
+		}
 		if (rotation % 180 == 90 || rotation % 180 == -90)
 			std::swap(size.width, size.height);
 		bits = componentBits(stream);
@@ -1197,16 +1208,32 @@ bool VideoEncoder::finish(std::string& error) {
 	}
 	if(impl->cancelled.load()){error="Render cancelled";return false;}
 #ifdef _WIN32
-	if (!MoveFileExW(result->c_str(), impl->destination.c_str(), MOVEFILE_WRITE_THROUGH)) {
+	if (!MoveFileExW(result->c_str(), impl->destination.c_str(), MOVEFILE_WRITE_THROUGH | MOVEFILE_COPY_ALLOWED)) {
 #else
 	// Publish only to a new name. Never overwrite an existing recording.
-	if (::link(result->c_str(), impl->destination.c_str()) != 0) {
+	bool published = (::link(result->c_str(), impl->destination.c_str()) == 0);
+	bool unlinked = false;
+	if (!published && (errno == EPERM || errno == ENOTSUP || errno == EOPNOTSUPP || errno == EINVAL || errno == EXDEV)) {
+		const int linkErr = errno;
+		std::error_code ec;
+		if (!std::filesystem::exists(std::filesystem::u8path(impl->destination), ec) && !ec) {
+			if (linkErr == EXDEV) {
+				published = std::filesystem::copy_file(std::filesystem::u8path(*result),
+					std::filesystem::u8path(impl->destination), std::filesystem::copy_options::none, ec) && !ec;
+			} else if (::rename(result->c_str(), impl->destination.c_str()) == 0) {
+				published = true;
+				unlinked = true;
+			}
+		}
+	}
+	if (!published) {
 #endif
 		error = "Could not save to the selected filename";
 		return false;
 	}
 #ifndef _WIN32
-	::unlink(result->c_str());
+	if (!unlinked)
+		::unlink(result->c_str());
 #endif
 	result->clear();
 	return true;

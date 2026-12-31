@@ -74,6 +74,14 @@ struct TextCue : StyledModule {
 		configOutput(ACTIVE_OUT, "Active cue gate");
 	}
 
+	void onReset(const ResetEvent& e) override {
+		StyledModule::onReset(e);
+		restoreEdit(SessionEdit{});
+		pendingNext.store(0, std::memory_order_relaxed);
+		pendingPrev.store(0, std::memory_order_relaxed);
+		pendingRst.store(0, std::memory_order_relaxed);
+	}
+
 	std::shared_ptr<const textcue::CueDoc> getDoc() {
 		std::lock_guard<std::mutex> lock(docMutex);
 		return doc;

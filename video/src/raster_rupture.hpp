@@ -766,9 +766,17 @@ struct RasterRupturePanel : EvaluationPanel<VideoNode, RasterRuptureState> {
 		menu->addChild(createMenuItem("Export preset JSON…", "", [this] { exportPreset(); }));
 		menu->addChild(createMenuItem("Ink color…", "", [this, rr] { editColor(rr->ink, "Ink color"); }));
 		menu->addChild(createMenuItem("Image tint…", "", [this, rr] { editColor(rr->accentColor, "Image tint"); }));
-		menu->addChild(createCheckMenuItem("Invert mask", "", [rr] { return rr->choice(Effect::INVERT) != 0; },
-			[rr] { rr->getParamQuantity(Effect::INVERT)->setValue(1.f - rr->choice(Effect::INVERT)); }));
-		menu->addChild(createMenuItem("Clear feedback", "", [rr] { rr->revision.fetch_add(1, std::memory_order_relaxed); }));
+		const int64_t id = rr->id;
+		menu->addChild(createCheckMenuItem("Invert mask", "",
+			[id] { auto* m = sc::findModule<Effect>(id); return m && m->choice(Effect::INVERT) != 0; },
+			[id] {
+				if (auto* m = sc::findModule<Effect>(id))
+					setVideoParamWithHistory(*m, Effect::INVERT, 1.f - m->choice(Effect::INVERT));
+			}));
+		menu->addChild(createMenuItem("Clear feedback", "", [id] {
+			if (auto* m = sc::findModule<Effect>(id))
+				m->revision.fetch_add(1, std::memory_order_relaxed);
+		}));
 	}
 };
 

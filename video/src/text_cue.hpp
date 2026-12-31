@@ -507,12 +507,13 @@ struct TextCuePanel : Panel {
 		nvgText(vg, 35.f, 86.5f, previewBadge.c_str(), nullptr);
 
 		// File name
-		nvgScissor(vg, 56.f, 78.f, 106.f, 16.f);
+		nvgSave(vg);
+		nvgIntersectScissor(vg, 56.f, 78.f, 106.f, 16.f);
 		nvgFontSize(vg, 8.5f);
 		nvgFillColor(vg, nvgRGB(228, 228, 232));
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		nvgText(vg, 56.f, 86.5f, previewName.c_str(), nullptr);
-		nvgResetScissor(vg);
+		nvgRestore(vg);
 
 		// Cue counter / timestamp
 		nvgFontSize(vg, 7.5f);
@@ -520,7 +521,8 @@ struct TextCuePanel : Panel {
 		nvgText(vg, 18.f, 101.f, previewError.empty() ? previewCueCounter.c_str() : previewError.c_str(), nullptr);
 
 		// 3-line lyric preview (prev / now / next)
-		nvgScissor(vg, 18.f, 108.f, 144.f, 36.f);
+		nvgSave(vg);
+		nvgIntersectScissor(vg, 18.f, 108.f, 144.f, 36.f);
 		nvgFontSize(vg, 7.5f);
 		nvgFillColor(vg, nvgRGB(110, 110, 118));
 		nvgText(vg, 18.f, 114.f, previewPrev.c_str(), nullptr);
@@ -530,7 +532,7 @@ struct TextCuePanel : Panel {
 		nvgFontSize(vg, 7.5f);
 		nvgFillColor(vg, nvgRGB(110, 110, 118));
 		nvgText(vg, 18.f, 138.f, previewNext.c_str(), nullptr);
-		nvgResetScissor(vg);
+		nvgRestore(vg);
 
 		// Bottom dock link badge (above footer)
 		const float by = 345.f;

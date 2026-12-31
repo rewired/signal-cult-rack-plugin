@@ -27,10 +27,12 @@ struct RenderTarget {
 	RenderTarget& operator=(const RenderTarget&) = delete;
 
 	void release() {
-		if (fbo)
-			glDeleteFramebuffers(1, &fbo);
-		if (texture.id)
-			glDeleteTextures(1, &texture.id);
+		if (glfwGetCurrentContext()) {
+			if (fbo)
+				glDeleteFramebuffers(1, &fbo);
+			if (texture.id)
+				glDeleteTextures(1, &texture.id);
+		}
 		if(charged)*charged-=bytes;
 		charged=nullptr;
 		stats.bytes-=bytes; bytes=0;

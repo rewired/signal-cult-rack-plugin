@@ -59,22 +59,24 @@ struct Ascend : VectorControls<12> {
         std::atomic<float> data[9]{};
         void put(int64_t index, const Point& p) {
             tag.store(-1, std::memory_order_relaxed);
-            frame.store(p.frame, std::memory_order_release);
-            code.store(2 * p.note + p.end, std::memory_order_release);
+            std::atomic_thread_fence(std::memory_order_release);
+            frame.store(p.frame, std::memory_order_relaxed);
+            code.store(2 * p.note + p.end, std::memory_order_relaxed);
             for (int i = 0; i < 9; i++)
-                data[i].store(p.v[i], std::memory_order_release);
+                data[i].store(p.v[i], std::memory_order_relaxed);
             tag.store(index, std::memory_order_release);
         }
         bool get(int64_t index, Point& p) const {
             if (tag.load(std::memory_order_acquire) != index)
                 return false;
-            p.frame = frame.load(std::memory_order_acquire);
-            auto bits = code.load(std::memory_order_acquire);
+            p.frame = frame.load(std::memory_order_relaxed);
+            auto bits = code.load(std::memory_order_relaxed);
             p.note = bits >> 1;
             p.end = bits & 1;
             for (int i = 0; i < 9; i++)
-                p.v[i] = data[i].load(std::memory_order_acquire);
-            return tag.load(std::memory_order_acquire) == index;
+                p.v[i] = data[i].load(std::memory_order_relaxed);
+            std::atomic_thread_fence(std::memory_order_acquire);
+            return tag.load(std::memory_order_relaxed) == index;
         }
     };
     static constexpr int capacity = 1024;
@@ -113,11 +115,16 @@ struct Ascend : VectorControls<12> {
         }
         previous = a.frame;
         const bool tick = countdown-- <= 0;
-        if (tick) {
+        const bool capture =
+            a.frame % CaptureClock::stride == 0 && CaptureClock::readers.load(std::memory_order_relaxed);
+        if (tick)
             countdown = int(a.sampleRate / 60) - 1;
+        if (tick || capture) {
             for (int i = 0; i < 12; i++) {
                 connected[i].store(inputs[i].isConnected(), std::memory_order_relaxed);
                 volts[i].store(inputs[i].getNormalVoltage(0), std::memory_order_relaxed);
+                if (capture)
+                    volts[i].sampleAt(a.frame);
             }
         }
         int count = std::max(inputs[PITCH].getChannels(), inputs[GATE].getChannels());

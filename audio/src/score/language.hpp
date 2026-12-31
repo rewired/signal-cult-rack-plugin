@@ -443,6 +443,8 @@ inline string compileDocument(const Document& d, Plan& plan) {
                     }
                 plan.groups[plan.used++] = e;
             }
+            if (p.size > 0)
+                plan.groups[plan.used - 1].end = p.span;
         }
     }
     // Shared phrases repeat this harmlessly.

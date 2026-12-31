@@ -305,7 +305,7 @@ class Deck {
                     publish(column, range);
                     range = {};
                     ++column;
-                    boundary = (column + 1) * length / Columns;
+                    boundary = int(int64_t(column + 1) * length / Columns);
                 }
             }
             if (index == length)

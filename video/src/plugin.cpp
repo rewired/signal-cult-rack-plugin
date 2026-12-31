@@ -311,7 +311,7 @@ struct GpuMeter {
 		}
 	};
 	void release(){
-		if(!queries.empty())glDeleteQueries(queries.size(),queries.data());
+		if(!queries.empty() && glfwGetCurrentContext())glDeleteQueries(queries.size(),queries.data());
 		queries.clear();pending=false;used=0;ms=self=last=-1;
 	}
 	~GpuMeter(){release();}

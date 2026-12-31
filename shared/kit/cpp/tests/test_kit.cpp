@@ -97,6 +97,21 @@ void testSchmittGate() {
     assert(!gate.isHigh());
     assert(gate.process(1.05f));
     assert(gate.isHigh());
+
+    // Disconnecting a cable while HIGH must reset the gate to LOW.
+    rack::engine::Input input;
+    input.channels = 1;
+    input.voltages[0] = 5.0f;
+    gate.reset();
+    assert(!gate.process(0.0f)); // UNINITIALIZED -> LOW
+    assert(gate.process(input));
+    assert(gate.isHigh());
+    input.channels = 0;
+    assert(!gate.process(input));
+    assert(!gate.isHigh());
+    input.channels = 1;
+    assert(gate.process(input));
+    assert(gate.isHigh());
 }
 
 void testCvModulation() {

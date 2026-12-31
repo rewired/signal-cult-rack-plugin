@@ -5,7 +5,7 @@
 #include "encounter.hpp"
 #include "../../../video/src/latest_frame.hpp"
 #include <sc/ui.hpp>
-namespace rift {
+namespace strangepact {
 using namespace rack;
 constexpr const char* names[] = {"Rate", "Energy", "Chaos", "Damp", "Fold", "Memory", "Level"};
 constexpr const char* interaction[] = {"A to B", "B to A", "Couple", "Bias", "Delay", "Drive", "Spread"};
@@ -40,7 +40,7 @@ struct LumaField {
         return 2 * clamp(a + (y - j) * (row(j + 1) - a), 0.f, 1.f) - 1;
     }
 };
-struct Rift : Base {
+struct StrangePact : Base {
     enum {
         Influence = Count,
         ModelA = 2 * Count,
@@ -232,7 +232,7 @@ struct Rift : Base {
         return v;
     }
     sc::SchmittGate clk, hit, hold, rst, run;
-    Rift() {
+    StrangePact() {
         config(Params, Inputs, Outputs, 0);
         setDefaultAccent(sc::ProductId::Audio);
         hasSelectableAccent = true;
@@ -482,4 +482,4 @@ struct Rift : Base {
     }
 };
 
-} // namespace rift
+} // namespace strangepact

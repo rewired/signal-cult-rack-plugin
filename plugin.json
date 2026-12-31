@@ -143,7 +143,7 @@
       ]
     },
     {
-      "slug": "Rift",
+      "slug": "StrangePact",
       "name": "Strange Pact",
       "description": "Coupled chaos synthesizer with six encounter modes, shared XY memory, Echoes, Harmonic Pact, pitch CV, recall and contact triggers, motion CV, image sampling, stereo audio, video and two masks",
       "tags": [
@@ -152,7 +152,7 @@
         "LFO",
         "Polyphonic"
       ],
-      "manualUrl": "https://docs.signal-cult.works/audio/rift/#rift"
+      "manualUrl": "https://docs.signal-cult.works/audio/strange-pact/#strange-pact"
     },
     {
       "slug": "Tape",

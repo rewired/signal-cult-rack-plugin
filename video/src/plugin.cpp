@@ -1332,7 +1332,7 @@ struct MonitorPanel : Panel, VideoConsumer {
 #include "ascend.hpp"
 
 #ifdef SC_COMBINED
-#include "rift_video.hpp"
+#include "strangepact_video.hpp"
 #endif
 #include "particles.hpp"
 #include "replay_evaluators.hpp"

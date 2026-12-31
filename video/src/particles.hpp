@@ -221,7 +221,7 @@ template <class M, class Base = Panel> struct Face : Base {
     static constexpr int k = M::kind;
     explicit Face(M* m) : Base(m, 18, specs[k].name), device(m) {
         if (k)
-            this->productFooter = "SIGNAL CULT AUDIO";
+            this->brand->footerText = "SIGNAL CULT AUDIO";
         const auto& s = specs[k];
         for (int j = 0; j < 2; j++) {
             auto labels = j ? s.options : s.modes;

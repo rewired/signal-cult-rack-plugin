@@ -518,7 +518,7 @@ struct StrangePactPanel final : VideoNode {
         VideoNode::step();
     }
     explicit StrangePactPanel(M* m) : VideoNode(m, 48, "Strange Pact", nullptr, M::Outputs), evaluator(m) {
-        productFooter = "SIGNAL CULT AUDIO";
+        brand->footerText = "SIGNAL CULT AUDIO";
         strangepact::Layout controls{*this, m, pluginInstance};
         controls.drawMap = [this, m](NVGcontext* vg, const strangepact::ViewSettings& v) {
             return sampler.drawMap(vg, m, v);

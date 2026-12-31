@@ -190,7 +190,7 @@ struct ControlWidget:ModuleWidget {
         setModule(c);
         setPanel(createPanel(asset::plugin(pluginInstance,"res/FilterRiteCV.svg"),asset::plugin(pluginInstance,"res/FilterRiteCV-dark.svg")));
         sc::ui::addPanelScrews(*this,c);
-        sc::ui::addPanelBrand(*this,pluginInstance,"filter rite cv",14.f,110.f,true,"SIGNAL CULT");
+        sc::ui::addPanelBrand(*this,pluginInstance,"filter rite cv",14.f,110.f,true,"SIGNAL CULT AUDIO");
         auto print=new ControlPrint;print->control=c;print->box.size=box.size;addChild(print);
         for(int i=0;i<3;i++)addInput(createInputCentered<sc::ui::InputPort>({23.f+i*37,95},c,i));
         for(int i=0;i<4;i++){

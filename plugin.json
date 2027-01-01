@@ -718,6 +718,15 @@
       ]
     },
     {
+      "slug": "AnalogScope",
+      "manualUrl": "https://docs.signal-cult.works/video/#AnalogScope",
+      "name": "Analog Scope",
+      "description": "XY and video phosphor display with separate beam, afterglow and graticule colors",
+      "tags": [
+        "Visual"
+      ]
+    },
+    {
       "slug": "VectorScope",
       "manualUrl": "https://docs.signal-cult.works/video/#VectorScope",
       "name": "Vector Scope",

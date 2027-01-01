@@ -69,9 +69,9 @@ struct VectorControls : StyledModule {
 	TimedValue<bool> neutral{false};
 
 	VectorControls(std::array<VectorParam, N> controls, bool input, bool attributes, bool render,
-		const std::vector<std::string>& choices = {}, int extraParams = 0, int extraInputs = 0)
+		const std::vector<std::string>& choices = {}, int extraParams = 0, int extraInputs = 0, int extraOutputs = 0)
 		: specs(controls), choiceNames(choices) {
-		config(N * (attributes ? 3 : 2) + extraParams, N + int(input) + int(attributes) + extraInputs, render ? 4 : 1, 0);
+		config(N * (attributes ? 3 : 2) + extraParams, N + int(input) + int(attributes) + extraInputs, (render ? 4 : 1) + extraOutputs, 0);
 		for (int i = 0; i < N; ++i) {
 			const auto& p = specs[i];
 			if (!i && !choices.empty())

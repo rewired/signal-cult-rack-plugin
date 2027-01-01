@@ -1,12 +1,13 @@
 #pragma once
 #include "analog_scope_gl.hpp"
+#include "graticule_selector.hpp"
 
 namespace video {
 
 struct AnalogScope : VectorControls<8> {
 	enum { SIZE, X_GAIN, Y_GAIN, FOCUS, BLOOM, DECAY, LIGHT, GRID,
-		SCALE = 16, TWO, BEAM_RGB, TAIL_RGB, GRID_RGB, RESOLUTION, FREE_WIDTH, FREE_HEIGHT };
-	enum { X = vecIn, RST = resetIn, Y, Z, VIDEO };
+		SCALE = 16, TWO, BEAM_RGB, TAIL_RGB, GRID_RGB, RESOLUTION, FREE_WIDTH, FREE_HEIGHT, SCALE_DEPTH, SKIP_OFF };
+	enum { X = vecIn, RST = resetIn, Y, Z, VIDEO, SCALE_CV };
 	enum { IMAGE, TRACE, GRATICULE, MASK };
 	inline static const std::vector<std::string> scales{"Off","Classic","Dotted","XY","Polar"};
 	inline static const std::vector<std::string> modes{"Single","Two colors"};
@@ -21,13 +22,38 @@ struct AnalogScope : VectorControls<8> {
 	std::atomic<float> rate{48000.f};
 	int valid = 0;
 	EffectReset effectReset;
+	GraticuleSelector selector;
+	TimedValue<int> liveScale{2};
+	std::atomic<bool> scalePatched{false};
+
+	int scaleBase() { return clamp(int(std::round(params[SCALE].getValue())),0,4); }
+	int effectiveScale() {
+		return scalePatched.load(std::memory_order_relaxed)
+			? liveScale.load(std::memory_order_relaxed) : scaleBase();
+	}
+	sc::ui::CvKnobVisualState scaleVisual() {
+		sc::ui::CvKnobVisualState state;
+		const int base=scaleBase();
+		state.baseNorm=base*.25f;
+		state.cvConnected=scalePatched.load(std::memory_order_relaxed);
+		const bool skip=params[SKIP_OFF].getValue()>.5f;
+		const float depth=std::abs(params[SCALE_DEPTH].getValue());
+		const float u=GraticuleSelector::position(base,skip);
+		state.spanLow=depth>0 ? .25f*GraticuleSelector::bin(std::max(0.f,u-depth),skip) : state.baseNorm;
+		state.spanHigh=depth>0 ? .25f*GraticuleSelector::bin(std::min(1.f,u+depth),skip) : state.baseNorm;
+		state.liveNorm=.25f*effectiveScale();
+		return state;
+	}
 
 	AnalogScope() : VectorControls({{
 		{"Size",.01f,1.f,.56f}, {"Gain X",0,4,1}, {"Gain Y",0,4,1}, {"Focus",0,1,.76f},
 		{"Bloom",0,1,.42f}, {"Decay",0,3,.12f}, {"Brightness",0,2,1}, {"Grid",0,1,.46f}
-	}},false,false,false,{},8,5,3) {
+	}},false,false,false,{},10,6,3) {
 		paramQuantities[DECAY]->unit = " s";
 		configSwitch(SCALE,0,4,2,"Graticule",scales);
+		configParam(SCALE_DEPTH,-1,1,0,"Graticule CV influence","%",0,100);
+		configSwitch(SKIP_OFF,0,1,0,"Graticule CV range",{"Include Off","Skip Off"});
+		configInput(SCALE_CV,"Graticule selection CV");
 		configSwitch(TWO,0,1,1,"Phosphor",modes);
 		for(int i=0;i<3;i++)
 			configParam(BEAM_RGB+i,0,16777215,defaults[i],std::string(colors[i])+" RGB")->snapEnabled = true;
@@ -52,12 +78,18 @@ struct AnalogScope : VectorControls<8> {
 	Size resolution() { int i=resolutionMode(); return i==freeMode?freeSize():presets[i].size; }
 	void onReset(const ResetEvent& e) override {
 		VectorControls::onReset(e);
+		selector={};
 		valid=0;
 		effectReset.revision.fetch_add(1,std::memory_order_relaxed);
 	}
 	void process(const ProcessArgs& args) override {
 		const bool high=resetGate.isHigh();
 		VectorControls::process(args);
+		const bool patched=inputs[SCALE_CV].isConnected();
+		const int scale=selector.process(scaleBase(),patched,params[SKIP_OFF].getValue()>.5f,
+			params[SCALE_DEPTH].getValue(),inputs[SCALE_CV].getNormalVoltage(0.f));
+		liveScale.store(scale,std::memory_order_relaxed);
+		scalePatched.store(patched,std::memory_order_relaxed);
 		if (!high && resetGate.isHigh()) {
 			valid=0;
 			effectReset.revision.fetch_add(1,std::memory_order_relaxed);
@@ -80,6 +112,7 @@ struct AnalogScope : VectorControls<8> {
 		available.store(valid,std::memory_order_relaxed);
 		cursor.store(head,std::memory_order_release);
 		if(args.frame%CaptureClock::stride==0 && CaptureClock::readers.load(std::memory_order_relaxed)) {
+			liveScale.sampleAt(args.frame);
 			cursor.sampleAt(args.frame);
 			available.sampleAt(args.frame);
 			intensity.sampleAt(args.frame);
@@ -196,7 +229,7 @@ struct AnalogScopeState : SampledState {
 		glUseProgram(p);
 		bind(p,"store",0,energy[current].texture.id);
 		glUniform2f(glGetUniformLocation(p,"size"),size.width,size.height);
-		glUniform1i(glGetUniformLocation(p,"scale"),int(std::round(m.params[M::SCALE].getValue())));
+		glUniform1i(glGetUniformLocation(p,"scale"),m.effectiveScale());
 		glUniform1i(glGetUniformLocation(p,"mode"),output);
 		glUniform1f(glGetUniformLocation(p,"bloom"),m.value(M::BLOOM));
 		glUniform1f(glGetUniformLocation(p,"brightness"),m.value(M::LIGHT));
@@ -263,7 +296,7 @@ struct AnalogScopePanel : EvaluationPanel<VideoNode,AnalogScopeState> {
 		constexpr const char* names[]{"SIZE","GAIN X","GAIN Y","FOCUS","BLOOM","DECAY","BRIGHTNESS","GRID"};
 		for(int bank=0;bank<2;bank++) {
 			float left=172.f*bank;
-			addChild(new Section({{left+inset,sc::ui::rowY(0,layout)-pitch/2},{164.f,4*pitch}},Section::Controls,4));
+			addChild(new Section({{left+inset,sc::ui::rowY(0,layout)-pitch/2},{164.f,(bank?4:5)*pitch}},Section::Controls,bank?4:5));
 			for(int row=0;row<4;row++) {
 				int i=4*bank+row;
 				float y=sc::ui::rowY(row,layout);
@@ -274,17 +307,32 @@ struct AnalogScopePanel : EvaluationPanel<VideoNode,AnalogScopeState> {
 				addChild(new Caption({left+sc::ui::kCvCaptionX,y},names[i],NVG_ALIGN_LEFT));
 			}
 		}
-		addChild(new Section({{49,185},{127,92}},Section::Glass));
+		const float y=sc::ui::rowY(4,layout);
+		addInput(createInputCentered<CvPort>({sc::ui::kCvInputX,y},m,M::SCALE_CV));
+		auto pair=sc::ui::addCvKnobPair<sc::ui::InfluenceRingKnob,sc::ui::SteppedBaseCenterKnob>(
+			*this,{145.f,y},m,M::SCALE,M::SCALE_DEPTH,
+			[m]{return m?m->scaleVisual():sc::ui::CvKnobVisualState{};},VectorPanel::accent);
+		pair.center->speed=4.f;
+		registerCvRow(getInput(M::SCALE_CV),145.f,pair);
+		selectionButton(*this,{sc::ui::kCvCaptionX,y-12.f},{74,24},[m]{
+			return M::scales[m?m->effectiveScale():2];
+		},[m]{if(m)parameterMenu(m,M::SCALE,M::scales);});
+		addChild(new Section({{49,215},{127,62}},Section::Glass));
 		if(m) {
 			auto* screen=new Preview;
-			screen->box={{51,187},{123,88}};
+			screen->box={{51,217},{123,58}};
 			screen->fullscreen=true;
 			screen->source=[this](const RenderContext& context){return render(context,0);};
 			addChild(screen);
 		}
-		selectionButton(*this,{184,187},{80,24},[m]{
-			return M::scales[m?clamp(int(std::round(m->params[M::SCALE].getValue())),0,4):2];
-		},[m]{if(m)parameterMenu(m,M::SCALE,M::scales);});
+		auto* skip=selectionButton(*this,{184,187},{80,24},[m]{
+			return std::string(m && m->params[M::SKIP_OFF].getValue()>.5f ? "Skip Off" : "Include Off");
+		},[m]{
+			if(m)setVideoParamWithHistory(*m,M::SKIP_OFF,m->params[M::SKIP_OFF].getValue()>.5f?0.f:1.f);
+		});
+		skip->menuIndicator=false;
+		skip->selected=[m]{return m && m->params[M::SKIP_OFF].getValue()>.5f;};
+		skip->hint=[] {return std::string("Graticule CV range: include or skip Off");};
 		selectionButton(*this,{268,187},{80,24},[m]{
 			return M::modes[m?int(m->params[M::TWO].getValue()>.5f):1];
 		},[m]{if(m)parameterMenu(m,M::TWO,M::modes);});

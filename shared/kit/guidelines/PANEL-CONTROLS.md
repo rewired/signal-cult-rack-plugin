@@ -151,3 +151,13 @@ While typing, keep the field focused and preserve its text. Optional presets
 use SwatchItem with a readable name. Keep the edit alive through the menu,
 resolve the target by module ID, and group the changes into one undo step
 when the menu closes. Scenes and AS-01 use this contract.
+
+### Stepped CV selectors
+
+Use `sc::ui::SteppedBaseCenterKnob` as the center in `addCvKnobPair`
+for a short integer choice list. Use a snapped parameter with smoothing
+disabled. Keep the standard 30 px target, outer signed Influence ring
+and live dot. Small vertical drags accumulate until a step changes.
+Shift gives fine motion. The pointer indicates the saved choice.
+Place a named selector beside the knob for direct selection and show the effective choice in text even with CV.
+AS-01 uses a separate Skip Off toggle for its graticule CV range.

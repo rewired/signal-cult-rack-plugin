@@ -155,6 +155,8 @@ test-native: test-sdf-contours test-glb test-shader-rite test-vector-mesh test-s
 	./build/resolution
 	$(CXX) -std=c++17 -Wall -Wextra -Werror tests/vector_motion.cpp -o build/vector-motion-test
 	./build/vector-motion-test
+	$(CXX) -std=c++17 -Wall -Wextra -Werror tests/graticule_selector.cpp -o build/graticule-test
+	./build/graticule-test
 	$(CXX) -std=c++17 -O2 -pthread tests/latest_frame.cpp -o build/latest-frame-test
 	./build/latest-frame-test
 ifndef ARCH_WIN

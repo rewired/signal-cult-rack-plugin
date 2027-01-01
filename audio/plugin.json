@@ -300,6 +300,36 @@
         "Envelope follower",
         "Utility"
       ]
+    },
+    {
+      "slug": "DVKick",
+      "name": "DV Kick",
+      "description": "Drum Voice — Kick with Short, Deep and Punch models, velocity and per-hit CV",
+      "tags": [
+        "Drum",
+        "Synth voice"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/drums/#kick"
+    },
+    {
+      "slug": "DVSnare",
+      "name": "DV Snare",
+      "description": "Drum Voice — Snare with Tight, Body and Crack models, velocity and per-hit CV",
+      "tags": [
+        "Drum",
+        "Synth voice"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/drums/#snare"
+    },
+    {
+      "slug": "DVHats",
+      "name": "DV Hats",
+      "description": "Drum Voice — Hats with Thin, Metal and Grain models, velocity and per-hit CV",
+      "tags": [
+        "Drum",
+        "Synth voice"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/drums/#hats"
     }
   ],
   "pluginUrl": "https://github.com/rewired/signal-cult-rack/tree/main/audio",

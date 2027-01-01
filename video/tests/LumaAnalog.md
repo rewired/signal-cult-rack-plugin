@@ -10,6 +10,22 @@ Use the isolated Windows test profile with VCV Free and the combined Signal Cult
 2. Connect Vector Render DIST to SDF Boolean and a meter in parallel. Repeat with Distance Field DIST feeding Color Ramp. Expect one channel, negative near the middle of the centered circle and positive at the corners. The edge crossing may fall between samples. Confirm both signs and a ±5 V bound. The 16-channel image outputs should remain live.
 3. Run the standalone C++17 test in vector_scan.cpp for clipping, placement, disjoint paths and empty scenes. Check the existing luma_codec.cpp alongside it.
 
+## Geometry returns
+
+Run video/tests/luma_rack.ps1 -Geometry with the combined QA build, Fundamental and FFmpeg. Use the same command without the switch for the original picture tests.
+
+- Right-click an existing VEC or DIST input. Auto keeps native connections intact, including vector styles and IDs. A conventional Rack output selects the voltage decoder. Scan keeps its own audio-rate inputs.
+- For XY, patch Shape through a polyphonic VCV VCA into Vector Render. At half gain, a circle of radius 0.6 should render with radius 0.3. X and Y are channels 1 and 2. A closed contour is filled. Open XY draws a stroke. In pen mode, channel 3 starts a stroke at 1 V and ends it at 0.1 V. The gate uses the same thresholds at all voltage ranges. Two channels alone cannot carry separate pen lifts, object IDs or original styling.
+- For DIST, patch Vector Render DIST through a VCV VCA into SDF to VEC. At half gain the signed values halve around the same zero contour. Auto uses the 48 � 27 mono scan. Choose RAW 16 or Distributed explicitly for matching 16-channel external data. The DIST sender remains mono. Interpolation is linear.
+- A scan spans 1,296 samples (27 ms at 48 kHz). Choose Extra delay of 1 sample for one additional cable in a zero-latency path. Account for fixed processing delays separately. Compare the last live frame with detached replay after removing the modules. A take starts without pre-roll.
+- At 100% in Light and Dark, verify the checked option, submenu arrows, undo, redo and patch recall. No panel geometry changes are required.
+
+### Local verification
+
+Rack 2.6.6 on Windows x64, 48 kHz, RTX 2070. The isolated test host verified half gain on the VEC radius and signed DIST samples, repeated XY reads, open paths, pen hysteresis, mono rejection, disconnect and native reconnection. The final live and detached replay frames matched exactly in both chains. An additional Rack fixture returned a two-channel contour through VCA, Split, Merge, Vector Render, a second VCA and SDF to VEC. Light and Dark menus at 100%, undo, redo and serialized mode restoration passed. The original Luma suite passed separately.
+
+Pending coverage includes other platforms, per-module bypass behavior, external 16-channel DIST sources and a full example sweep. Update the manual and captures during the next documentation pass.
+
 ## Picture round trip
 
 1. Patch Pattern into Luma Probe's video input. Connect AUDIO to SIGNAL on Luma Drive and its video output to Monitor. Keep SYNC disconnected. Set both modules to RAW 16 and Drive to ±5 V with Extra delay at 0. Expect a 192 × 108 grayscale image. A scope on AUDIO shows brightness as voltage.
@@ -52,7 +68,7 @@ Compare a frozen Pattern at multiple shapes and frequencies against the CPU refe
 
 ### Shared Kit integration
 
-Include `<sc/port_lanes.hpp>` for optional sample streams on existing Rack jacks. `sc::WithPortLanes<Base, VideoPorts>` keeps the original module base, including Plate settings and CV bank behavior. Register the concrete module through `createPortModel` so `sc::LivePortModule` runs the lane ticks after the original DSP. The UI or initial patch load creates each lane once. The engine traverses published lanes without allocating or calling OpenGL. The module owns all lanes until teardown. Keep the receiver, sender, mode selection and GPU resources in Video. Audio, Link, DIST and VEC do not need a luminance codec.
+Include `<sc/port_lanes.hpp>` for optional sample streams on existing Rack jacks. `sc::WithPortLanes<Base, VideoPorts>` keeps the original module base, including Plate settings and CV bank behavior. Register the concrete module through `createPortModel` so `sc::LivePortModule` runs the lane ticks after the original DSP. The UI or initial patch load creates each lane once. The engine traverses published lanes without allocating or calling OpenGL. The module owns all lanes until teardown. Keep the receiver, sender, mode selection and GPU resources in Video. VEC reconstructs paths directly. DIST reuses the raster decoder with a signed midpoint. Audio and Link do not need a luminance codec.
 
 Check Plate 8P with preview enabled, bypassed and re-enabled. Compare a native source, VCF, Wave Folder, Split channel one, Sum, oscillator, RAW and Mono. Save and reopen a patch with explicit jack settings and verify the Plate text and preview state alongside the analog settings.
 

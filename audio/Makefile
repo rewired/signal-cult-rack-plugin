@@ -5,7 +5,7 @@ build/src/hotcathode/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 SOURCES += src/rotor/plugin.cpp
 build/src/rotor/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 build/src/nixie/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
-SOURCES += src/ampcone/plugin.cpp src/analog/plugin.cpp
+SOURCES += src/ampcone/plugin.cpp src/analog/plugin.cpp src/drums/plugin.cpp
 build/src/analog/plugin.cpp.o: CXXFLAGS += -std=gnu++20 -fno-char8_t -fno-finite-math-only
 build/src/ampcone/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 # The combined build registers the same instrument through the video node adapter.
@@ -184,4 +184,10 @@ test-analog:
 	$(CXX) -std=c++20 -O3 -Wall -Wextra -Werror tests/analog.cpp -o build/check-analog
 	./build/check-analog
 
-test-native: test-analog test-ambience-rack test-rotor test-hot-cathode test-tubes test-tube-distortion test-nixie test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-strangepact test-strangepact-rack
+.PHONY: test-drums
+test-drums:
+	@mkdir -p build
+	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror tests/drums.cpp -o build/check-drums
+	./build/check-drums
+
+test-native: test-drums test-analog test-ambience-rack test-rotor test-hot-cathode test-tubes test-tube-distortion test-nixie test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-strangepact test-strangepact-rack

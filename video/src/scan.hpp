@@ -285,8 +285,11 @@ struct ScanPanel : Panel {
 		};
 		addChild(glass);
 		inputSection(5); outputSection(5);
-		videoIn(Scan::VEC,0,"VEC")->kind=VideoKind::Vector;
-		videoIn(Scan::DIST,1,"DIST")->kind=VideoKind::Distance;
+		auto* xy = videoIn(Scan::VEC,0,"VEC");
+		auto* field = videoIn(Scan::DIST,1,"DIST");
+		xy->kind = VideoKind::Vector;
+		field->kind = VideoKind::Distance;
+		xy->directScan = field->directScan = true;
 		signalIn(Scan::PITCH,2,"V/OCT"); signalIn(Scan::FM,3,"FM"); signalIn(Scan::SYNC,4,"SYNC");
 		const char* labels[]={"X","Y","DIST","MIX","EOC"};
 		for(int i=0;i<Scan::OUTPUTS;++i) {

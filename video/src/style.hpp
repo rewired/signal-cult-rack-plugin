@@ -345,8 +345,11 @@ struct VideoPort : SignalPort {
 	bool previewNeedsCable = false;
 
 	std::shared_ptr<AnalogPortState> analog;
+	// Scan consumes voltages directly in its own DSP. Graph inputs use the shared decoder.
+	bool directScan = false;
 	bool acceptsAnalog() const {
-		return kind==VideoKind::Image || kind==VideoKind::Mask || kind==VideoKind::Channel;
+		return !directScan && (type == engine::Port::INPUT ||
+			kind==VideoKind::Image || kind==VideoKind::Mask || kind==VideoKind::Channel);
 	}
 	bool forcedAnalog() const {
 		auto* ports = dynamic_cast<VideoPorts*>(module);

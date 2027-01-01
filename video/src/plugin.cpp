@@ -964,6 +964,14 @@ struct Preview : VideoScreen {
 	Size vectorCanvas{};
 	std::shared_ptr<VectorRenderState> vectorRenderer;
 
+	const char* missingFrameStatus() const {
+		if (frame.error)
+			return frame.error;
+		// Rack can defer the first framebuffer even after restoring the cable.
+		return input && input->module && input->getPort()->isConnected()
+			? "Waiting for video frame" : "Connect a video source";
+	}
+
 	Frame readSource(const RenderContext& context) {
 		if ((!input || !input->module) && !source)
 			return {};
@@ -1161,7 +1169,7 @@ struct FullscreenPreview : widget::OpaqueWidget {
 		nvgFill(args.vg);
 		OpaqueWidget::draw(args);
 		if (!preview->frame.texture.id) {
-			const char* status = preview->frame.error ? preview->frame.error : "Connect a video source";
+			const char* status = preview->missingFrameStatus();
 			drawText(args.vg, box.size.div(2.f), status, 16.f, NVG_ALIGN_CENTER, rgb(0xf4f3ef), "Nunito-Bold.ttf");
 		}
 	}
@@ -1296,7 +1304,7 @@ struct MonitorPanel : Panel, VideoConsumer {
 		Panel::draw(args);
 		const Frame& frame = preview->frame;
 		const std::string info = windowFailed ? "Could not open the preview window" : frame.texture.id ? sizeLabel(frame.texture.size)
-			: (frame.error ? frame.error : "Connect a video source");
+			: preview->missingFrameStatus();
 		drawText(args.vg, Vec(box.size.x / 2, 264), info, 11.f, NVG_ALIGN_CENTER, brandRed(true), "ShareTechMono-Regular.ttf");
 	}
 };

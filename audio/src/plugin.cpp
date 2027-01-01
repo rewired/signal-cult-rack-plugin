@@ -11,6 +11,7 @@ void registerStrangePact(rack::Plugin*);
 void registerScore(rack::Plugin*);
 void registerOverchoir(rack::Plugin*);
 void registerAmpCone(rack::Plugin*);
+void registerDrums(rack::Plugin*);
 void registerAnalog(rack::Plugin*);
 void registerAudio(rack::Plugin* plugin) {
 #ifdef SC_COMBINED
@@ -34,6 +35,7 @@ void registerAudio(rack::Plugin* plugin) {
     registerHotCathode(plugin);
     registerRotor(plugin);
     registerAnalog(plugin);
+    registerDrums(plugin);
 }
 
 #ifndef SC_COMBINED

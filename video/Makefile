@@ -153,6 +153,8 @@ test-text-cue:
 test-native: test-sdf-contours test-glb test-shader-rite test-vector-mesh test-svg-document test-text-cue
 	$(CXX) -std=c++17 tests/resolution.cpp -o build/resolution
 	./build/resolution
+	$(CXX) -std=c++17 -Wall -Wextra -Werror tests/vector_motion.cpp -o build/vector-motion-test
+	./build/vector-motion-test
 	$(CXX) -std=c++17 -O2 -pthread tests/latest_frame.cpp -o build/latest-frame-test
 	./build/latest-frame-test
 ifndef ARCH_WIN

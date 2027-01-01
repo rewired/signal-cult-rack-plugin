@@ -815,6 +815,15 @@
       ]
     },
     {
+      "slug": "VectorMotion",
+      "manualUrl": "https://docs.signal-cult.works/video/#VectorMotion",
+      "name": "Vector Motion",
+      "description": "Animate vector anchors and Bezier handles with smooth jitter and circular motion under CV control",
+      "tags": [
+        "Visual"
+      ]
+    },
+    {
       "slug": "VectorArray",
       "manualUrl": "https://docs.signal-cult.works/video/#VectorArray",
       "name": "Array",

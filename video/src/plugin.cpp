@@ -1334,6 +1334,7 @@ struct MonitorPanel : Panel, VideoConsumer {
 
 #include "plate.hpp"
 #include "vector_text.hpp"
+#include "vector_motion.hpp"
 #include "sdf_to_vec.hpp"
 #include "vector_extended.hpp"
 #include "scenes_panel.hpp"
@@ -1382,6 +1383,7 @@ void registerVideo(rack::Plugin* plugin) {
 	plugin->addModel(createPortModel<TextCue, TextCuePanel>("TextCue"));
 	plugin->addModel(createPortModel<VectorShape, VectorShapePanel>("VectorShape"));
 	plugin->addModel(createPortModel<VectorSvg, VectorSvgPanel>("VectorSvg"));
+	plugin->addModel(createPortModel<VectorMotion, VectorMotionPanel>("VectorMotion"));
 	plugin->addModel(createPortModel<VectorArray, VectorArrayPanel>("VectorArray"));
 	plugin->addModel(createPortModel<VectorMerge, VectorMergePanel>("VectorMerge"));
 	plugin->addModel(createPortModel<VectorSelect, VectorSelectPanel>("VectorSelect"));

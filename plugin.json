@@ -239,6 +239,76 @@
       "manualUrl": "https://docs.signal-cult.works/audio/rotor/#gearbox"
     },
     {
+      "slug": "PoleMix15",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#morph",
+      "name": "Pole Mix 15 — Stereo Multimode Filter",
+      "description": "Stereo pole mixer with 15 response shapes and independent stage taps",
+      "tags": [
+        "Filter",
+        "Polyphonic"
+      ]
+    },
+    {
+      "slug": "OptoDyn",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#afterglow",
+      "name": "Opto Dyn — Optical Dynamics Processor",
+      "description": "Stereo optical dynamics with external light and exposure memory",
+      "tags": [
+        "Compressor",
+        "Envelope follower"
+      ]
+    },
+    {
+      "slug": "SlewClip",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#corrosion",
+      "name": "Slew Clip — Stereo Distortion",
+      "description": "Stereo distortion with variable slew and continuous clipper blend",
+      "tags": [
+        "Distortion",
+        "Effect"
+      ]
+    },
+    {
+      "slug": "HPLPMatrix",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#feral",
+      "name": "HP LP Matrix — Dual Resonant Filter",
+      "description": "Dual resonant high-pass and low-pass with six routings and feedback",
+      "tags": [
+        "Filter",
+        "Dual"
+      ]
+    },
+    {
+      "slug": "TieglideCV",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#articulation",
+      "name": "Tieglide CV — Accent & Glide Processor",
+      "description": "Monophonic glide, tied gates and velocity-sensitive accent envelopes",
+      "tags": [
+        "Envelope generator",
+        "Slew limiter"
+      ]
+    },
+    {
+      "slug": "TieglideBass",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#venom",
+      "name": "Tieglide Bass — Monophonic Bass Voice",
+      "description": "Mono bass voice with external audio, slide and interacting accent sweeps",
+      "tags": [
+        "Synth voice",
+        "Oscillator"
+      ]
+    },
+    {
+      "slug": "PitchTrace",
+      "manualUrl": "https://docs.signal-cult.works/audio/analog/#extract",
+      "name": "Pitch Trace — Audio Analysis & CV",
+      "description": "Monophonic audio analysis with transient, pitch and confidence outputs",
+      "tags": [
+        "Envelope follower",
+        "Utility"
+      ]
+    },
+    {
       "slug": "Dust",
       "name": "Dust",
       "description": "Triggered or free-running stereo microsound voice",

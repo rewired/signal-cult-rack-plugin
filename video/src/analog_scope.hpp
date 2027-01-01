@@ -79,8 +79,8 @@ struct AnalogScope : VectorControls<8> {
 	void onReset(const ResetEvent& e) override {
 		VectorControls::onReset(e);
 		selector={};
-		available.store(0,std::memory_order_release);
 		valid=0;
+		available.store(0,std::memory_order_release);
 		effectReset.revision.fetch_add(1,std::memory_order_relaxed);
 	}
 	void process(const ProcessArgs& args) override {
@@ -130,7 +130,8 @@ struct AnalogScopeState : SampledState {
 	double last=-1.;
 	bool busy=false;
 	std::shared_ptr<LinkedProgram> line,history,display;
-	void resetVideo() override { last=-1.; }
+	int previousEnd=-1;
+	void resetVideo() override { last=-1.; previousEnd=-1; }
 	void releaseState() override {
 		energy[0].release();energy[1].release();
 		line.reset(); history.reset(); display.reset();
@@ -147,12 +148,14 @@ struct AnalogScopeState : SampledState {
 		glVertex2f(-1,1);glVertex2f(1,1);
 		glEnd();
 	}
-	static void drawXY(M& m,Size size,GLuint p,double elapsed) {
+	void drawXY(M& m,Size size,GLuint p) {
 		const int end=m.cursor.load(std::memory_order_acquire);
-		// Include the interval between consecutive export frames (up to 100 ms).
-		const double seconds=std::clamp(elapsed,.017,.1);
-		const int count=std::min({M::capacity/2,m.available.load(std::memory_order_relaxed),
-			1+int(std::ceil(m.rate.load(std::memory_order_relaxed)*seconds))});
+		// Include the previous endpoint so adjacent draws have no gap at
+		// low frame rates. Never read beyond the retained half-ring.
+		const int span=previousEnd<0 ? 0 : (end-previousEnd+M::capacity)%M::capacity+1;
+		previousEnd=end;
+		const int count=std::min(m.available.load(std::memory_order_relaxed),
+			std::max(span,int(m.rate.load(std::memory_order_relaxed)*.017f)));
 		if(count<2)return;
 		const float w=size.width,h=size.height;
 		const float sx=h*m.value(M::SIZE)*m.value(M::X_GAIN);
@@ -223,7 +226,7 @@ struct AnalogScopeState : SampledState {
 			glUniform2f(glGetUniformLocation(p,"gain"),2*m.value(M::SIZE)*m.value(M::X_GAIN),2*m.value(M::SIZE)*m.value(M::Y_GAIN));
 			glUniform1f(glGetUniformLocation(p,"z"),m.intensity.load(std::memory_order_relaxed));
 			fullscreen();
-			drawXY(m,size,line->id,last<0 ? .017 : dt);
+			drawXY(m,size,line->id);
 			current=1-current;
 			last=context.time;
 		}

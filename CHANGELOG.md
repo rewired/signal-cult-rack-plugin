@@ -2,6 +2,15 @@
 
 [Manuals and downloads](https://docs.signal-cult.works/) · [Published releases](https://github.com/rewired/signal-cult-rack/releases) · [2.2.0 guide](docs/2.2.0.md)
 
+## Unreleased
+
+### Breaking change for local test builds
+
+The module ID for Analog Scope changed from `AnalogScope` to `AS-01`.
+Use the updated Petal Voice example. For other patches, keep a backup and
+record the settings and connections in the previous build. Add AS-01 to
+a copy of the patch, restore its controls and reconnect the cables.
+
 ## 2.3.3
 
 ### ⚠️ Breaking change — Rift is now Strange Pact

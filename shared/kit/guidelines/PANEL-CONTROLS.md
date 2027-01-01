@@ -150,4 +150,4 @@ Only complete hex entries apply. Sliders and the preview follow valid edits.
 While typing, keep the field focused and preserve its text. Optional presets
 use SwatchItem with a readable name. Keep the edit alive through the menu,
 resolve the target by module ID, and group the changes into one undo step
-when the menu closes. Scenes and Analog Scope use this contract.
+when the menu closes. Scenes and AS-01 use this contract.

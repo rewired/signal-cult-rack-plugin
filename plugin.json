@@ -718,9 +718,9 @@
       ]
     },
     {
-      "slug": "AnalogScope",
-      "manualUrl": "https://docs.signal-cult.works/video/#AnalogScope",
-      "name": "Analog Scope",
+      "slug": "AS-01",
+      "manualUrl": "https://docs.signal-cult.works/video/#AS-01",
+      "name": "AS-01",
       "description": "XY and video phosphor display with separate beam, afterglow and graticule colors",
       "tags": [
         "Visual"

@@ -152,7 +152,7 @@ struct AnalogScopeState : SampledState {
 	}
 	Frame renderNode(const RenderContext& context,int output) override {
 		if(!module || module->isBypassed())return {};
-		if(busy)return {{},"Analog Scope cable loop"};
+		if(busy)return {{},"AS-01 cable loop"};
 		busy=true;
 		struct Finish { bool& flag; ~Finish(){flag=false;} } finish{busy};
 		auto& m=*static_cast<M*>(module);
@@ -163,7 +163,7 @@ struct AnalogScopeState : SampledState {
 			history=LinkedProgram::acquire("analog-memory",[]{return VideoProgram::link(analog::vertex,analog::history);});
 			display=LinkedProgram::acquire("analog-display",[]{return VideoProgram::link(analog::vertex,analog::display);});
 		}
-		if(!line->id || !history->id || !display->id)return {{},"Analog Scope shader failed"};
+		if(!line->id || !history->id || !display->id)return {{},"AS-01 shader failed"};
 		if(!targets[output].resize(size,GL_RGBA16))return {{},"Scope output allocation failed"};
 		glViewport(0,0,size.width,size.height);
 		if(last!=context.time || !(energy[current].texture.size==size)) {
@@ -257,7 +257,7 @@ struct AnalogScopePanel : EvaluationPanel<VideoNode,AnalogScopeState> {
 			menu->addChild(item);
 		}
 	}
-	explicit AnalogScopePanel(M* m) : Adapter(m,24,"Analog Scope") {
+	explicit AnalogScopePanel(M* m) : Adapter(m,24,"as-01") {
 		constexpr auto layout=sc::ui::PanelGrid::Compact;
 		constexpr float pitch=sc::ui::rowPitch(layout);
 		constexpr const char* names[]{"SIZE","GAIN X","GAIN Y","FOCUS","BLOOM","DECAY","BRIGHTNESS","GRID"};

@@ -600,6 +600,18 @@
       ]
     },
     {
+      "slug": "Scan",
+      "manualUrl": "https://docs.signal-cult.works/video/#Scan",
+      "name": "Scan",
+      "description": "Play vector contours and signed distance fields as a polyphonic 1 V/oct oscillator or LFO",
+      "tags": [
+        "Visual",
+        "Oscillator",
+        "LFO",
+        "Polyphonic"
+      ]
+    },
+    {
       "slug": "Grade",
       "manualUrl": "https://docs.signal-cult.works/video/#Grade",
       "name": "Grade",

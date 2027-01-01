@@ -1309,6 +1309,7 @@ struct MonitorPanel : Panel, VideoConsumer {
 #include "luma_probe.hpp"
 #include "luma_drive.hpp"
 #include "analog_ports.hpp"
+#include "scan.hpp"
 #include "broken_fm.hpp"
 #include "video_synth.hpp"
 #include "shape_noise.hpp"
@@ -1413,6 +1414,7 @@ void registerVideo(rack::Plugin* plugin) {
 	plugin->addModel(createPortModel<ChannelJoin, ChannelJoinPanel>("ChannelJoin"));
 	plugin->addModel(createPortModel<LumaProbe, LumaProbePanel>("LumaProbe"));
 	plugin->addModel(createPortModel<LumaDrive, LumaDrivePanel>("LumaDrive"));
+	plugin->addModel(createPortModel<Scan, ScanPanel>("Scan"));
 	plugin->addModel(createPortModel<ImageEffect<Pass::Grade>, ImageEffectPanel<Pass::Grade>>("Grade"));
 	plugin->addModel(createPortModel<Curves, CurvesPanel>("Curves"));
 	plugin->addModel(createPortModel<ColorRamp, ColorRampPanel>("ColorRamp"));

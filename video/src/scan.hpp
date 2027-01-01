@@ -256,7 +256,7 @@ struct ScanPanel : Panel {
 		}
 		auto* glass=new sc::ui::PassiveDisplay;
 		glass->box={{172,y},{176,274-y}};
-		glass->plot=[this,m](NVGcontext* vg,Vec size){
+		glass->emission=[this,m](NVGcontext* vg,Vec size){
 			float mid=size.y*.5f;
 			float phase=m ? m->cursor.load() : 0.f;
 			drawText(vg,{88,13},m ? string::f("%.2f Hz",m->frequency.load()) : "261.63 Hz",

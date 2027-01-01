@@ -940,7 +940,21 @@ struct VectorRenderState;
 static Frame vectorHoverFrame(Frame source, Size canvas, Vec viewport,
 	std::shared_ptr<VectorRenderState>& renderer);
 
-struct Preview : widget::OpenGlWidget {
+// Rack dims the panel pass. Draw each live framebuffer exactly once, in
+// the light pass for instruments or the regular pass for scene overlays.
+struct VideoScreen : widget::OpenGlWidget {
+	bool overlay = false;
+	void draw(const DrawArgs& args) override {
+		if (overlay)
+			OpenGlWidget::draw(args);
+	}
+	void drawLayer(const DrawArgs& args, int layer) override {
+		if (!overlay && layer == 1)
+			OpenGlWidget::draw(args);
+	}
+};
+
+struct Preview : VideoScreen {
 	VideoProgram program;
 	PortWidget* input = nullptr;
 	std::function<Frame(const RenderContext&)> source;
@@ -1009,6 +1023,7 @@ struct VideoHoverPreview : widget::TransparentWidget {
 		box.size = Vec(174, 114);
 		preview->box = math::Rect(Vec(5, 5), Vec(164, 87));
 		slot = this;
+		preview->overlay = true;
 		preview->fullscreen = true;
 		addChild(preview);
 	}
@@ -1114,6 +1129,7 @@ struct FullscreenPreview : widget::OpaqueWidget {
 		: moduleId(id), wasFullscreen(APP->window->isFullScreen()) {
 		box.size = APP->scene->box.size;
 		preview->box.size = box.size;
+		preview->overlay = true;
 		preview->fullscreen = true;
 		addChild(preview);
 	}

@@ -123,6 +123,20 @@ inline std::vector<Vec> sample(const Curve& curve, size_t count) {
 	return result;
 }
 
+struct MorphPosition {
+	size_t a = 0, b = 0;
+	double mix = 0.;
+};
+
+// The number of contours can change between frames. Resolve both indices
+// from this frame only, including the last stop at exactly 10 V.
+inline MorphPosition morphPosition(size_t count, double sweep) {
+	if (count < 2 || !std::isfinite(sweep)) return {};
+	const double position = std::clamp(sweep, 0., 1.) * (count - 1);
+	const size_t a = size_t(position);
+	return {a, std::min(a+1, count-1), position-a};
+}
+
 inline scv::Scene scene(const std::vector<Curve>& curves, int mode, size_t a, size_t b, double mix) {
 	scv::Topology topology;
 	std::vector<Vec> centers;

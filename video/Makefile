@@ -125,6 +125,12 @@ test-shader-rite:
 	$(CXX) -std=c++17 -Wall -Wextra -pthread tests/shader_rite.cpp src/shader_file.cpp -o build/shader-rite-test
 	./build/shader-rite-test
 
+.PHONY: test-sdf-contours
+test-sdf-contours:
+	mkdir -p build
+	$(CXX) -std=c++17 -Wall -Wextra -Werror tests/sdf_contours.cpp -o build/sdf-contours-test
+	./build/sdf-contours-test
+
 .PHONY: test-vector-mesh
 test-vector-mesh: $(filter build/vendor/libtess2/%,$(OBJECTS))
 	mkdir -p build
@@ -144,7 +150,7 @@ test-text-cue:
 	./build/text-cue-test
 
 .PHONY: test-native
-test-native: test-glb test-shader-rite test-vector-mesh test-svg-document test-text-cue
+test-native: test-sdf-contours test-glb test-shader-rite test-vector-mesh test-svg-document test-text-cue
 	$(CXX) -std=c++17 tests/resolution.cpp -o build/resolution
 	./build/resolution
 	$(CXX) -std=c++17 -O2 -pthread tests/latest_frame.cpp -o build/latest-frame-test

@@ -1334,6 +1334,7 @@ struct MonitorPanel : Panel, VideoConsumer {
 
 #include "plate.hpp"
 #include "vector_text.hpp"
+#include "sdf_to_vec.hpp"
 #include "vector_extended.hpp"
 #include "scenes_panel.hpp"
 #include "ascend.hpp"
@@ -1386,6 +1387,7 @@ void registerVideo(rack::Plugin* plugin) {
 	plugin->addModel(createPortModel<VectorSelect, VectorSelectPanel>("VectorSelect"));
 	plugin->addModel(createPortModel<VectorTransform, VectorTransformPanel>("VectorTransform"));
 	plugin->addModel(createPortModel<VectorStyle, VectorStylePanel>("VectorStyle"));
+	plugin->addModel(createPortModel<SdfToVec, SdfToVecPanel>("SdfToVec"));
 	plugin->addModel(createPortModel<VectorRender, VectorRenderPanel>("VectorRender"));
 	plugin->addModel(createPortModel<TimeField, StudioPanel<TimeField>>("TimeField"));
 	plugin->addModel(createPortModel<Filter, StudioPanel<Filter>>("Filter"));

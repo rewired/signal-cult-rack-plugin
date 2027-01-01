@@ -862,6 +862,15 @@
       ]
     },
     {
+      "slug": "SdfToVec",
+      "manualUrl": "https://docs.signal-cult.works/video/#SdfToVec",
+      "name": "SDF to VEC",
+      "description": "Trace signed distance contours with dynamic IDs, CV selection and morphing",
+      "tags": [
+        "Visual"
+      ]
+    },
+    {
       "slug": "VectorRender",
       "manualUrl": "https://docs.signal-cult.works/video/#VectorRender",
       "name": "Vector Render",

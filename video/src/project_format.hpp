@@ -49,7 +49,7 @@ struct ExportSettings {
 
 struct FormatMaster : StyledModule {
 	enum CableStyle { Native, Markers, Spiral };
-	std::atomic<int> cableStyle{Markers};
+	std::atomic<int> cableStyle{Spiral};
 	bool halfPreview=false;
 
 	json_t* dataToJson() override {
@@ -66,7 +66,7 @@ struct FormatMaster : StyledModule {
 		if (json_is_integer(style) && json_integer_value(style) >= Native && json_integer_value(style) <= Spiral)
 			cableStyle.store(int(json_integer_value(style)));
 		else
-			cableStyle.store(json_is_false(legacy) ? Native : json_is_true(legacy) ? Spiral : Markers);
+			cableStyle.store(json_is_false(legacy) ? Native : Spiral);
 	}
 
 	enum { RESOLUTION, FREE_WIDTH, FREE_HEIGHT, RATE, MEDIA_FIT, OUTPUT_SIZE, OUTPUT_RATE, CODEC, DEPTH, AUTO_RENDER, GATE, SHOW_RENDER, PARAMS };

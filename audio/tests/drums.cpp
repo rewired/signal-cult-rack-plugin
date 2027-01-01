@@ -57,6 +57,26 @@ int main(int argc, char** argv) {
             check<Snare>(rate, m);
             check<Hats>(rate, m);
         }
+    Voice<Hats> reference, oversampled;
+    reference.strike(48000, Nine, .5f, .5f, .5f, .5f, 1, 1);
+    oversampled = reference;
+    oversampled.changeRate(192000);
+    for (int i = 0; i < 2048; ++i) {
+        reference.next();
+        for (int n = 0; n < 4; ++n) oversampled.next();
+        assert(reference.seed == oversampled.seed);
+        assert(std::abs(reference.env - oversampled.env) < .0003f);
+    }
+    oversampled.changeRate(48000);
+    assert(std::abs(reference.step[0] - oversampled.step[0]) < 1e-7f);
+    Voice<Snare> snare;
+    snare.strike(48000, Nine, .5f, .5f, .5f, .5f, 1, 1);
+    auto step = snare.step[0];
+    for (int i = 0; i < 2048; ++i) snare.next();
+    snare.changeRate(96000);
+    assert(std::abs(snare.step[0] * 2 - step) < 1e-7f);
+    for (int i = 0; i < 48000; ++i) snare.next();
+    assert(snare.crossfade == 0 && snare.transient == 0);
     std::puts("36 voice/rate checks passed");
     if (argc == 2) {
         FILE* file = std::fopen(argv[1], "wb");

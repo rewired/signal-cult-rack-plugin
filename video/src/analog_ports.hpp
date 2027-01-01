@@ -308,6 +308,7 @@ void VideoPort::step() {
 			receive=routes.lanes.count(key) || (forcedAnalog() && routes.graph.source(key));
 			if(receive && !rx) rx=static_cast<AnalogReceiver*>(m->wire(portId,false,true));
 		}
+		if(!receive && analog && glfwGetCurrentContext()) analog.reset();
 		if (rx) {
 			rx->inputKind.store(kind, std::memory_order_relaxed);
 			rx->enabled.store(receive, std::memory_order_release);
@@ -338,6 +339,7 @@ void VideoPort::step() {
 		kind == VideoKind::Distance ? int(luma::Mono) : 0, std::memory_order_relaxed);
 	tx->attached=true;
 	analog->send(*tx,*node);
+	missingFrame=!tx->valid;
 }
 
 void VideoPort::onContextDestroy(const ContextDestroyEvent& event) {

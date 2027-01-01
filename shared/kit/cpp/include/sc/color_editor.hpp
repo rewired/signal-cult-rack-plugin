@@ -79,7 +79,7 @@ struct ColorField : rack::ui::TextField {
 	void step() override {
 		// Follow the sliders unless the user is typing here.
 		if (APP->event->getSelectedWidget() != this && text != ColorEdit::hexColor(edit->color))
-			text = ColorEdit::hexColor(edit->color);
+			setText(ColorEdit::hexColor(edit->color));
 		rack::ui::TextField::step();
 	}
 	void onChange(const ChangeEvent&) override {

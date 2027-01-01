@@ -52,6 +52,9 @@ template <Instrument I> struct Drum : sc::ui::CvBankModule {
         for (auto& light : lights)
             light.setBrightness(0.f);
     }
+    void onSampleRateChange(const SampleRateChangeEvent& e) override {
+        voice.changeRate(e.sampleRate);
+    }
     void process(const ProcessArgs& args) override {
         bool closed = hit.process(volts(Trigger));
         bool opened = I == Hats && open.process(volts(Open));

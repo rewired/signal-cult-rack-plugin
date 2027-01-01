@@ -2,7 +2,7 @@
 
 [Manuals and downloads](https://docs.signal-cult.works/) · [Published releases](https://github.com/rewired/signal-cult-rack/releases) · [2.2.0 guide](docs/2.2.0.md)
 
-## Unreleased
+## 2.4.0
 
 ### Breaking change for local test builds
 
@@ -11,7 +11,11 @@ Use the updated Petal Voice example. For other patches, keep a backup and
 record the settings and connections in the previous build. Add AS-01 to
 a copy of the patch, restore its controls and reconnect the cables.
 
-## 2.4.0
+### Review fixes
+
+- Analog frequency and timing controls have finer travel at low values. Existing patch values and CV scaling stay in physical units. Stereo bypass follows the left input when the right input is empty.
+- HP LP Matrix blocks DC in its feedback return. Slew Clip and Drum Voices respond more consistently at different sample rates.
+- Scan builds tables without a panel. Vector scans reuse repeated paths. Monitor and contour status, colour editing and AS-01 capture have been corrected.
 
 ### Audio
 

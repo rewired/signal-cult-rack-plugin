@@ -79,6 +79,7 @@ struct AnalogScope : VectorControls<8> {
 	void onReset(const ResetEvent& e) override {
 		VectorControls::onReset(e);
 		selector={};
+		available.store(0,std::memory_order_release);
 		valid=0;
 		effectReset.revision.fetch_add(1,std::memory_order_relaxed);
 	}
@@ -146,10 +147,12 @@ struct AnalogScopeState : SampledState {
 		glVertex2f(-1,1);glVertex2f(1,1);
 		glEnd();
 	}
-	static void drawXY(M& m,Size size,GLuint p) {
+	static void drawXY(M& m,Size size,GLuint p,double elapsed) {
 		const int end=m.cursor.load(std::memory_order_acquire);
-		const int count=std::min({4096,m.available.load(std::memory_order_relaxed),
-			int(m.rate.load(std::memory_order_relaxed)*.017f)});
+		// Include the interval between consecutive export frames (up to 100 ms).
+		const double seconds=std::clamp(elapsed,.017,.1);
+		const int count=std::min({M::capacity/2,m.available.load(std::memory_order_relaxed),
+			1+int(std::ceil(m.rate.load(std::memory_order_relaxed)*seconds))});
 		if(count<2)return;
 		const float w=size.width,h=size.height;
 		const float sx=h*m.value(M::SIZE)*m.value(M::X_GAIN);
@@ -220,7 +223,7 @@ struct AnalogScopeState : SampledState {
 			glUniform2f(glGetUniformLocation(p,"gain"),2*m.value(M::SIZE)*m.value(M::X_GAIN),2*m.value(M::SIZE)*m.value(M::Y_GAIN));
 			glUniform1f(glGetUniformLocation(p,"z"),m.intensity.load(std::memory_order_relaxed));
 			fullscreen();
-			drawXY(m,size,line->id);
+			drawXY(m,size,line->id,last<0 ? .017 : dt);
 			current=1-current;
 			last=context.time;
 		}

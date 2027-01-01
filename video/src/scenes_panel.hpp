@@ -205,16 +205,11 @@ struct ScenePad : app::Switch {
 
 	Scenes* scenes() const { return scene < scenes::total ? scenesHost(module) : nullptr; }
 	unsigned color() const {
-		static constexpr unsigned preview[] = {Scenes::gray, 0x3695ef, 0xffb437, Scenes::gray};
-		if (module)
-			return scenes() ? scenes()->colors[scene] : Scenes::gray;
-		return preview[scene % 4];
+		return scenes() ? scenes()->colors[scene] : Scenes::gray;
 	}
-	bool used() const { return module ? scenes() && scenes()->available(scene) : scene < 5 || scene == 8 || scene == 10; }
+	bool used() const { return scenes() && scenes()->available(scene); }
 	bool queued() const { return scenes() && scenes()->queuedScene.load(std::memory_order_relaxed) == scene; }
 	std::string name() const {
-		if (!module)
-			return used() ? scene < 5 ? sceneNames[std::array<int, 5>{0, 1, 6, 7, 9}[scene]] : "Scene " + std::to_string(scene + 1) : "";
 		if (!scenes())
 			return "";
 		const auto& given = scenes()->names[scene];
@@ -695,7 +690,6 @@ struct ScenesPanel : Panel {
 		for (int i = 0; i < scenes::count; ++i) {
 			auto* pad = createParam<ScenePad>(Vec(inset + padPitchX * (i % 4), padTop + padPitchY * (i / 4)), m, Scenes::PAD + i);
 			pad->scene = i;
-			pad->light = !m && i == 2 ? 1.f : 0.f;
 			lights.pads.push_back(pad);
 			addParam(pad);
 		}

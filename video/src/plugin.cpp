@@ -496,6 +496,8 @@ static Frame profileRender(VideoEvaluator*, const RenderContext&, GraphOutput, G
 #endif
 
 static Frame readAnalogPort(VideoPort*,const RenderContext&);
+static constexpr char needVector[] = "Rack voltage: VEC required";
+static constexpr char needDistance[] = "Rack voltage: DIST required";
 static Frame readGraphInput(GraphInput key, const RenderContext& context, bool* patched) {
 	if (patched) *patched = false;
 	const auto* replay = context.offline;
@@ -506,8 +508,11 @@ static Frame readGraphInput(GraphInput key, const RenderContext& context, bool* 
 		auto* panel=APP->scene->rack->getModule(key.module);
 		auto* port=panel ? dynamic_cast<VideoPort*>(panel->getInput(key.port)) : nullptr;
 		auto* m=port ? dynamic_cast<VideoPorts*>(port->module) : nullptr;
-		auto* lane=m ? m->wire(key.port,false) : nullptr;
-		if (port && m && port->acceptsAnalog() && (!output || (lane && (lane->settings.load()&15)))) {
+		if (port && !port->acceptsAnalog() && !output) {
+			if (patched) *patched = true;
+			return {{}, port->kind == VideoKind::Vector ? needVector : needDistance};
+		}
+		if (port && m && port->acceptsAnalog() && (!output || port->forcedAnalog())) {
 			if (patched) *patched=true;
 			return readAnalogPort(port,context);
 		}
@@ -1057,7 +1062,8 @@ struct VideoHoverPreview : widget::TransparentWidget {
 		TransparentWidget::draw(args);
 		const auto& frame = preview->frame;
 		const size_t count = frame.scene ? frame.scene->size() : 0;
-		const std::string info = preview->vectorScenePreview
+		const std::string info = (frame.error == needVector || frame.error == needDistance)
+			? frame.error : preview->vectorScenePreview
 			? (frame.scene && frame.texture.id ? string::f("VEC · %zu %s", count, count == 1 ? "element" : "elements")
 				: (frame.error ? "Vector error" : "No VEC scene"))
 			: (frame.texture.id ? sizeLabel(frame.texture.size) : (frame.error ? "Video error" : "No video frame"));
@@ -1073,7 +1079,7 @@ void VideoPort::closeHoverPreview() {
 
 void VideoPort::onEnter(const EnterEvent& event) {
 	SignalPort::onEnter(event);
-	if ((type != engine::Port::OUTPUT && kind != VideoKind::Vector) || !module || !settings::tooltips || APP->event->getDraggedWidget() || hoverPreview)
+	if ((type != engine::Port::OUTPUT && kind != VideoKind::Vector && kind != VideoKind::Distance) || !module || !settings::tooltips || APP->event->getDraggedWidget() || hoverPreview)
 		return;
 	if (previewNeedsCable && type == engine::Port::OUTPUT && !module->outputs[portId].isConnected())
 		return;

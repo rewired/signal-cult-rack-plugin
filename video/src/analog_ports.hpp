@@ -269,7 +269,7 @@ void VideoPort::step() {
 		if(connected) {
 			const auto& routes=LiveRoutes::current();
 			const GraphInput key{module->id,portId};
-			receive=routes.lanes.count(key) || (rx && (rx->settings.load()&15) && routes.graph.source(key));
+			receive=routes.lanes.count(key) || (forcedAnalog() && routes.graph.source(key));
 			if(receive && !rx) rx=static_cast<AnalogReceiver*>(m->wire(portId,false,true));
 		}
 		if(rx) rx->enabled.store(receive,std::memory_order_relaxed);

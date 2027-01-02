@@ -4,6 +4,7 @@
 #include <sc/transport.hpp>
 #include "engine.hpp"
 #include "playback.hpp"
+#include "ghosts.hpp"
 namespace afterform {
 using namespace rack;
 enum Control {
@@ -19,9 +20,29 @@ enum Control {
     Pitch,
     FM,
     Phase,
+    Ghost,
+    Age,
+    Decay,
+    Drift,
     Count
 };
-enum Param { Freeze = 2 * Count, Capture, Strike, ModeParam, DriveParam, Params };
+enum Param {
+    Freeze = 2 * Ghost,
+    Capture,
+    Strike,
+    ModeParam,
+    DriveParam,
+    GhostBase,
+    GhostInfluence = GhostBase + 4,
+    Params = GhostInfluence + 4
+};
+// Keep the original twelve base and influence IDs and the five action IDs.
+constexpr int baseId(int i) {
+    return i < Ghost ? i : GhostBase + i - Ghost;
+}
+constexpr int depthId(int i) {
+    return i < Ghost ? i + Ghost : GhostInfluence + i - Ghost;
+}
 enum Input { InA, SyncA, InB, SyncB, Take, Hold, Excite, Oct, Reset, CV, Inputs = CV + Count };
 enum Output { Main, Sub, Eoc, Env, A, B, Outputs };
 struct Spec {
@@ -29,17 +50,30 @@ struct Spec {
     const char* name;
     float init;
 };
-constexpr Spec specs[] = {{"CYC A", "Sync periods A", 1},     {"CYC B", "Sync periods B", 1},
-                          {"BLEND", "Source blend", .5},      {"DRIVE", "Drive", 0},
-                          {"MEMORY", "Memory", .6},           {"RETURN", "Return to source", .3},
-                          {"TENSION", "String tension", .5},  {"DIFFUSE", "Diffusion", .2},
-                          {"IMPACT", "Excitation depth", .6}, {"PITCH", "Pitch", .5},
-                          {"FM", "Frequency modulation", .5}, {"PHASE", "Phase offset", 0}};
+constexpr Spec specs[] = {{"CYC A", "Sync periods A", 1},
+                          {"CYC B", "Sync periods B", 1},
+                          {"BLEND", "Source blend", .5},
+                          {"DRIVE", "Drive", 0},
+                          {"MEMORY", "Memory", .6},
+                          {"RETURN", "Return to source", .3},
+                          {"TENSION", "String tension", .5},
+                          {"DIFFUSE", "Diffusion", .2},
+                          {"IMPACT", "Excitation depth", .6},
+                          {"PITCH", "Pitch", .5},
+                          {"FM", "Frequency modulation", .5},
+                          {"PHASE", "Phase offset", 0},
+                          {"GHOST", "Historical wave mix", 0},
+                          {"AGE", "First ghost age", .3},
+                          {"DECAY", "Ghost half-life", .5},
+                          {"DRIFT", "Ghost phase drift", .35}};
 constexpr const char* modes[] = {"CAPTURE", "LIVE", "ACCUMULATE"};
 constexpr const char* models[] = {"ORIGINAL", "TAPE", "IRON", "WDF", "WDF + ADAA", "HYBRID"};
 struct Afterform : sc::ui::CvBankModule {
     Recorder rec[2];
     String body;
+    Ghosts ghosts;
+    std::atomic<float> ghostPlot[N]{}, mixPlot[N]{};
+    bool wasWet = false;
     Playback::Plans plans;
     Playback playback[3];
     float phaseOffset = 0, phaseSlope = 0;
@@ -47,6 +81,8 @@ struct Afterform : sc::ui::CvBankModule {
     void invalidatePlayback() {
         for (auto& reader : playback)
             reader.valid = false;
+        ghosts.clear();
+        wasWet = false;
         initialPhase = true;
         countdown = 0;
     }
@@ -69,8 +105,12 @@ struct Afterform : sc::ui::CvBankModule {
                 auto* q = configParam(i, 1, 16, 1, s.name);
                 q->snapEnabled = true;
                 q->smoothEnabled = false;
-            } else
-                configParam(i, 0, 1, s.init, s.name,
+            } else if (i == Age)
+                configParam(baseId(i), 0, 1, s.init, s.name, " s", 0, Ghosts::ageRange, Ghosts::minAge);
+            else if (i == Decay)
+                configParam(baseId(i), 0, 1, s.init, s.name, " s", 0, 6);
+            else
+                configParam(baseId(i), 0, 1, s.init, s.name,
                             i == Pitch || i == FM ? " st"
                             : i == Phase          ? "°"
                                                   : "%",
@@ -82,7 +122,7 @@ struct Afterform : sc::ui::CvBankModule {
                             i == Pitch ? -24
                             : i == FM  ? -12
                                        : 0);
-            configParam(i + Count, -1, 1, 0, std::string(s.name) + " influence", "%", 0, 100);
+            configParam(depthId(i), -1, 1, 0, std::string(s.name) + " influence", "%", 0, 100);
             configInput(CV + i, std::string(s.name) + " CV");
         }
         configSwitch(Freeze, 0, 1, 0, "Freeze", {"Off", "On"});
@@ -115,11 +155,11 @@ struct Afterform : sc::ui::CvBankModule {
     }
     int choice(int i) { return int(std::round(params[i].getValue())); }
     float base(int i) {
-        float x = params[i].getValue();
+        float x = params[baseId(i)].getValue();
         return i < 2 ? (x - 1) / 15 : x;
     }
     sc::ui::CvModResult mod(int i) {
-        auto r = sc::ui::evaluateCvModulation(base(i), params[i + Count].getValue(),
+        auto r = sc::ui::evaluateCvModulation(base(i), params[depthId(i)].getValue(),
                                               clean(inputs[CV + i].getVoltage()), -10, 10, false);
         if (i < 2)
             r.liveNorm = std::round(r.liveNorm * 15) / 15;
@@ -234,6 +274,7 @@ struct Afterform : sc::ui::CvBankModule {
                 energy = std::max(energy * .98f, std::abs(kick) * v[Impact]);
             } else
                 body.prior = body.shape;
+            ghosts.advance(body.shape, args.sampleRate / frames, stop, v[Ghost], v[Age], v[Decay], v[Drift]);
             if (initialPhase)
                 phaseOffset = v[Phase];
             initialPhase = false;
@@ -245,12 +286,13 @@ struct Afterform : sc::ui::CvBankModule {
                     continue;
                 }
                 if (i == 2)
-                    reader.update(plans, body.shape, !stop);
+                    reader.update(plans, ghosts.output, !stop || wasWet || v[Ghost] > 0);
                 else {
                     reader.update(plans, rec[i].wave, rec[i].dirty);
                     rec[i].dirty = false;
                 }
             }
+            wasWet = v[Ghost] > 0;
             kick = 0;
             if (--screen <= 0) {
                 screen = 10;
@@ -264,6 +306,8 @@ struct Afterform : sc::ui::CvBankModule {
                     plot[0][i] = rec[0].wave[i];
                     plot[1][i] = rec[1].wave[i];
                     plot[2][i] = body.shape[i];
+                    ghostPlot[i] = ghosts.wet[i];
+                    mixPlot[i] = ghosts.output[i];
                 }
             }
         }
@@ -353,12 +397,12 @@ struct Panel : sc::ui::CvBankPanel {
 
         for (int b = 0; b < 2; b++) {
             float x = 82 + 126 * b;
-            auto* card = new Card({x, 49}, {120, 194}, Card::Kind::Cv, 6);
+            auto* card = new Card({x, 49}, {120, 258}, Card::Kind::Cv, 8);
             card->rowStep = 32;
             card->firstDividerY = 33;
             chrome->addChild(card);
-            for (int j = 0; j < 6; j++) {
-                int i = b * 6 + j;
+            for (int j = 0; j < 8; j++) {
+                int i = j < 6 ? b * 6 + j : Ghost + 2 * b + j - 6;
                 float y = row(j);
                 auto* jack = createInputCentered<sc::ui::InputPort>({x + 16, y}, m, CV + i);
                 addInput(jack);
@@ -377,18 +421,18 @@ struct Panel : sc::ui::CvBankPanel {
                 using namespace sc::ui;
                 math::Vec center{x + 104, y};
                 auto pair = i < 2 ? addCvKnobPair<InfluenceRingKnob, SteppedBaseCenterKnob>(
-                                        *this, center, m, i, i + Count, visual, accent)
-                                  : addCvKnobPair(*this, center, m, i, i + Count, visual, accent);
+                                        *this, center, m, baseId(i), depthId(i), visual, accent)
+                                  : addCvKnobPair(*this, center, m, baseId(i), depthId(i), visual, accent);
                 registerCvRow(jack, center.x, pair);
                 chrome->addChild(new Caption({x + 32, y - 13}, {56, 14}, specs[i].label, 9));
             }
         }
-        constexpr int selectors[] = {CyclesA, CyclesB, ModeParam, DriveParam};
-        constexpr const char* titles[] = {"SYNC PERIODS A", "SYNC PERIODS B", "RECORDING", "DRIVE MODEL"};
-        for (int i = 0; i < 4; i++) {
+        constexpr int selectors[] = {ModeParam, DriveParam};
+        constexpr const char* titles[] = {"RECORDING", "DRIVE MODEL"};
+        for (int i = 0; i < 2; i++) {
             int p = selectors[i];
-            float x = 82 + 126 * (i % 2), y = i < 2 ? 265 : 315, w = 120;
-            chrome->addChild(new Caption({x, y - 17}, {w, 15}, titles[i], 9));
+            float x = 82 + 126 * i, y = 321, w = 120;
+            chrome->addChild(new Caption({x, y - 14}, {w, 14}, titles[i], 9));
             auto* button = new sc::ui::PanelActionButton;
             button->box = {{x, y}, {w, 24}};
             button->chevron = {pluginInstance, "expand_more"};
@@ -397,8 +441,7 @@ struct Panel : sc::ui::CvBankPanel {
                 int n = m ? m->choice(p) : p == DriveParam ? 0 : 1;
                 if (p == DriveParam)
                     return models[std::clamp(n, 0, int(ModelCount) - 1)];
-                return p == ModeParam ? std::string(modes[n])
-                                      : std::to_string(n) + (n == 1 ? " cycle" : " cycles");
+                return std::string(modes[n]);
             };
             button->hint = button->value;
             if (p == DriveParam)
@@ -419,10 +462,7 @@ struct Panel : sc::ui::CvBankPanel {
                 auto* q = m->getParamQuantity(p);
                 for (int n = int(q->getMinValue()); n <= int(q->getMaxValue()); n++) {
                     menu->addChild(createCheckMenuItem(
-                        p == DriveParam  ? std::string(models[n])
-                        : p == ModeParam ? std::string(modes[n])
-                                         : std::to_string(n),
-                        "",
+                        p == DriveParam ? std::string(models[n]) : std::string(modes[n]), "",
                         [id = m->id, p, n] {
                             auto* a = sc::findModule<Afterform>(id);
                             return a && a->choice(p) == n;
@@ -483,9 +523,13 @@ struct Panel : sc::ui::CvBankPanel {
                 std::string label = i < 2 ? string::f("%.0f", z)
                                     : i == Pitch || i == FM
                                         ? string::f("%+.1f st", (z - .5f) * (i == Pitch ? 48 : 24))
+                                    : i == Age   ? string::f("%.2f s", Ghosts::minAge + Ghosts::ageRange * z)
+                                    : i == Decay ? string::f("%.2f s", 6 * z)
                                     : i == Phase ? string::f("%.0f°", 360 * z)
                                                  : string::f("%.0f%%", z * 100);
-                text(142 + 126 * (i / 6), 72 + 32 * (i % 6), label, colors.mutedInk, 8.5f);
+                int bank = i < Ghost ? i / 6 : (i - Ghost) / 2;
+                int row = i < Ghost ? i % 6 : 6 + (i - Ghost) % 2;
+                text(142 + 126 * bank, 72 + 32 * row, label, colors.mutedInk, 8.5f);
             }
             nvgRestore(vg);
             return;
@@ -540,16 +584,19 @@ struct Panel : sc::ui::CvBankPanel {
             Wave wave;
             for (int k = 0; k < N; k++) {
                 float p = float(k) / N;
-                wave[k] = source   ? source->plot[i][k].load()
+                wave[k] = source   ? (i == 2 ? source->mixPlot[k].load() : source->plot[i][k].load())
                           : i == 0 ? 2 * p - 1
                           : i == 1 ? std::sin(p * sc::kFullRotation)
                                    : .62f * std::sin(p * sc::kFullRotation) +
                                          .23f * std::sin(5 * p * sc::kFullRotation);
             }
             if (i == 2) {
-                trace(ghost, colors.mutedInk, 1);
+                bool audible = source && val(Ghost) > 0;
                 for (int k = 0; k < N; k++)
-                    ghost[k] = lerp(ghost[k], wave[k], .09f);
+                    ghost[k] = audible ? source->ghostPlot[k].load() : lerp(ghost[k], wave[k], .09f);
+                trace(ghost, colors.mutedInk, 1);
+                if (audible)
+                    text(70, top + 13, "GHOST", colors.mutedInk, 8);
             }
             trace(wave, mint, i == 2 ? 1.7f : 1.2f);
         }

@@ -1,4 +1,5 @@
 #include "../src/afterform/engine.hpp"
+#include "../src/afterform/ghosts.hpp"
 #include <cassert>
 #include <limits>
 using namespace afterform;
@@ -64,7 +65,45 @@ void driveModels() {
         h.write(a, b, 0, 1, 1, WdfAA, 500);
     assert(h.fade == 1.f);
 }
+void ghostHistory() {
+    Ghosts g;
+    Wave wave{};
+    for (int rate : {44100, 48000, 96000, 192000}) {
+        g.clear();
+        float tick = float(rate) / (rate / 500);
+        // A time ramp makes interpolated historical positions observable.
+        for (int i = 0; i < 6000; i++) {
+            wave.fill(i / tick * .05f);
+            g.advance(wave, tick, false, 0, 1, 1, 0);
+            assert(g.output == wave);
+        }
+        float now = wave[0];
+        g.advance(wave, tick, true, 1, 1, 0, 0);
+        assert(std::abs(g.output[0] - (now - .15f)) < .00001f);
+        g.advance(wave, tick, true, 1, 1, .5f, 0);
+        // At three seconds per tap and a three-second half-life, weights are 4:2:1.
+        assert(std::abs(g.output[0] - (now - .15f * 11 / 7)) < .00001f);
+        Wave hold = g.output;
+        for (int i = 0; i < 100; i++)
+            g.advance(wave, tick, true, 1, 1, .5f, 0);
+        assert(g.output == hold);
+    }
+    g.clear();
+    for (int i = 0; i < N; i++)
+        wave[i] = std::sin(6.283185307f * i / N);
+    g.advance(wave, 500, false, 1, 1, 1, 1);
+    assert(g.output == wave);
+    for (int i = 0; i < 200; i++)
+        g.advance(wave, 500, false, 1, 0, 0, 0);
+    assert(distance(g.output, wave) < 1e-5f);
+    g.advance(wave, 500, false, 1, 0, 0, 1);
+    assert(distance(g.output, wave) > .02f);
+    g.clear();
+    g.advance(wave, 500, true, 1, 0, 1, 1);
+    assert(g.output == wave);
+}
 int main() {
+    ghostHistory();
     driveModels();
     Recorder r;
     auto feed = [&](int periods, int mode, float offset, bool frozen = false) {

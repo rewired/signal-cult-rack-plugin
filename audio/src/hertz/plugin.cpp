@@ -215,6 +215,14 @@ template <bool D> struct Face : widget::TransparentWidget {
     explicit Face(Oscillator<D> *m) : source(m) {
         font = APP->window->loadFont(brandTitleFontPath(pluginInstance));
     }
+    static const char *const *legends(int band) {
+        static const char *const scale[][9] = {
+            {"55", "78", "110", "156", "220", "311", "440", "622", "880"},
+            {"3.44", "4.86", "6.88", "9.72", "13.8", "19.4", "27.5", "38.9", "55"},
+            {"55", "78", "110", "156", "220", "311", "440", "622", "880"},
+            {"880", "1.24k", "1.76k", "2.49k", "3.52k", "4.98k", "7.04k", "9.96k", "14.1k"}};
+        return scale[band];
+    }
     void draw(const DrawArgs &args) override {
         NVGcontext *vg = args.vg;
         nvgFontFaceId(vg, (font ? font : APP->window->uiFont)->handle);
@@ -225,18 +233,13 @@ template <bool D> struct Face : widget::TransparentWidget {
                   D ? 6.6f : 7.2f, ink, .05f);
         for (int i = 0; i < 6; ++i)
             label(vg, 333.5f, 63 + 48 * i, Oscillator<D>::outputName(i), 8, pal.outputInk);
-        static const char *const scale[][9] = {
-            {"55", "78", "110", "156", "220", "311", "440", "622", "880"},
-            {"3.44", "4.86", "6.88", "9.72", "13.8", "19.4", "27.5", "38.9", "55"},
-            {"55", "78", "110", "156", "220", "311", "440", "622", "880"},
-            {"880", "1.24k", "1.76k", "2.49k", "3.52k", "4.98k", "7.04k", "9.96k", "14.1k"}};
         static const char *const namesRange[] = {"LFO mHz", "LOW", "MID", "HIGH"};
         uint32_t bands = source ? source->bands.load(std::memory_order_relaxed) : 10;
         for (int j = 0; j < (D ? 2 : 1); ++j) {
             int band = (bands >> (2 * j)) & 3;
             if constexpr (D) {
                 float x = 130 + 118 * j;
-                dial(vg, x, 101, 52, scale[band]);
+                dial(vg, x, 101, 52, legends(band));
                 label(vg, x - 42, 58, j ? "B" : "A", 9, ink);
                 for (int k = -1; k <= 1; ++k)
                     ticks(vg, x + k * 39, 177, 16, k == -1 ? 3 : 12, sub);
@@ -245,7 +248,7 @@ template <bool D> struct Face : widget::TransparentWidget {
                 label(vg, x, 199, "FINE", 7.5f, ink);
                 label(vg, x + 39, 199, "SHAPE", 7.5f, ink);
             } else {
-                dial(vg, 133, 127, 74, scale[band]);
+                dial(vg, 133, 127, 74, legends(band));
                 ticks(vg, 259, 84, 23, 20, sub);
                 ticks(vg, 259, 163, 23, 3, sub);
                 label(vg, 259, 114, "FINE", 9, ink);
@@ -279,7 +282,7 @@ template <bool D> struct Panel : PanelBase {
             pluginInstance, D ? "DOUBLE HERTZ" : "HERTZ", D ? "DUAL VCO" : "VCO",
             D ? "LABORATORY    /    COUPLED OSCILLATORS" : "LABORATORY    /    PRECISION OSCILLATOR");
         header->box.size = box.size;
-        chrome->addChild(header);
+        addChild(header);
         chrome->addChild(new SectionCard({8, 50}, {D ? 62.f : 37.f, 297}, SectionCard::Kind::Input));
         chrome->addChild(new SectionCard({315, 50}, {37, 297}, SectionCard::Kind::Output));
         auto *face = new Face<D>(m);
@@ -295,12 +298,20 @@ template <bool D> struct Panel : PanelBase {
             pointer->box.pos = {x - r, y - r};
             pointer->box.size = {2 * r, 2 * r};
             pointer->read = [m, j] { return m ? m->getParamQuantity(j)->getScaledValue() : .5f; };
+            if (m) {
+                pointer->font = face->font;
+                pointer->legends = [m, j] {
+                    return Face<D>::legends((m->bands.load(std::memory_order_relaxed) >> (2 * j)) & 3);
+                };
+            }
             addChild(pointer);
             auto *trace = new PassiveDisplay;
             float scale = r / 74;
             trace->box.pos = {x - 29 * scale, y + 35 * scale};
             trace->box.size = {58 * scale, 24 * scale};
-            trace->plot = [m, j](NVGcontext *vg, Vec size) {
+            // Render the live trace exactly once, even while the phase is moving.
+            auto &plot = m ? trace->emission : trace->plot;
+            plot = [m, j](NVGcontext *vg, Vec size) {
                 float w = size.x, h = size.y;
                 for (int n = 1; n < 8; ++n)
                     line(vg, n * w / 8, 1, n * w / 8, h - 1, .5f, sc::rgbHex(0x51341d));

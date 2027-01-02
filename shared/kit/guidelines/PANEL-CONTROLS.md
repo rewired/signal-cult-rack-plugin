@@ -178,4 +178,9 @@ legends and the two-cycle trace below the centre clear of the pointer. The needl
 saved pitch. The scaled legends follow the first channel of the four-stop range control.
 Use SteppedBaseCenterKnob with the standard Influence ring for discrete controls. Vertical
 drags change the selected band, Shift reduces speed, and the tooltip names the saved band.
+Draw the horizontal logo once as vector artwork outside the panel framebuffer.
+Fade its backlight in as rack brightness drops, respecting the halo setting.
+Keep the amber scale, pointer and live waveform on Rack's light layer in a dim rack.
+The bezel and controls follow room brightness. Check both panel themes with the
+room light at zero and at full brightness, including both DOUBLE HERTZ scales.
 The passive trace and labels never intercept clicks. Keep the same geometry in both themes.

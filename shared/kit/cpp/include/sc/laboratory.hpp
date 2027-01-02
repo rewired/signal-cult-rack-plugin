@@ -25,7 +25,10 @@ inline void label(NVGcontext *vg, float x, float y, const char *t, float size, N
     nvgFillColor(vg, c);
     nvgText(vg, x, y, t, nullptr);
 }
-// Shared alternate header for the horizontal brand artwork. Render in ThemeFramebuffer.
+// Keep live vector artwork outside the panel framebuffer.
+inline float dimming() {
+    return std::clamp(1.f - rack::settings::rackBrightness, 0.f, 1.f);
+}
 struct LaboratoryBrand : PanelBrand {
     std::shared_ptr<rack::window::Font> nameFont, unitFont, face;
     std::string unit;
@@ -45,17 +48,8 @@ struct LaboratoryBrand : PanelBrand {
         const bool night = rack::settings::preferDarkPanels;
         auto &logo = night ? dark : light;
         nvgSave(vg);
-        if (logo) {
-            if (night) {
-                nvgGlobalAlpha(vg, .065f);
-                for (int j = 0; j < 12; ++j) {
-                    float t = kFullRotation * j / 12;
-                    drawSignet(vg, *logo, {18 + 1.6f * std::cos(t), 21 + 1.6f * std::sin(t)}, 34);
-                }
-                nvgGlobalAlpha(vg, 1);
-            }
+        if (logo)
             drawSignet(vg, *logo, {18, 21}, 34);
-        }
         nvgFillColor(vg, panelGray(20, 244));
         nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
         nvgFontFaceId(vg, (nameFont ? nameFont : APP->window->uiFont)->handle);
@@ -67,6 +61,27 @@ struct LaboratoryBrand : PanelBrand {
         nvgText(vg, end + 6, 27, unit.c_str(), nullptr);
         nvgFontFaceId(vg, (face ? face : APP->window->uiFont)->handle);
         label(vg, box.size.x / 2, 368, footerText.c_str(), 6.6f, panelGray(72, 195), 1.25f);
+        nvgRestore(vg);
+    }
+    void drawLayer(const DrawArgs &args, int layer) override {
+        PanelBrand::drawLayer(args, layer);
+        const float dim = dimming();
+        if (layer != 1 || !dark || dim <= 0.f)
+            return;
+        auto *vg = args.vg;
+        nvgSave(vg);
+        // The inverse artwork stays legible when the light panel itself goes dark.
+        const float halo = dim * dim * rack::settings::haloBrightness;
+        if (halo > 0.f) {
+            nvgGlobalAlpha(vg, halo);
+            nvgBeginPath(vg);
+            nvgRect(vg, 9, 0, 40, 42);
+            nvgFillPaint(vg, nvgRadialGradient(vg, 29, 21, 3, 20, nvgRGBA(255, 65, 78, 140),
+                                               nvgRGBA(255, 65, 78, 0)));
+            nvgFill(vg);
+        }
+        nvgGlobalAlpha(vg, .62f * dim * dim);
+        drawSignet(vg, *dark, {18, 21}, 34);
         nvgRestore(vg);
     }
 };
@@ -95,18 +110,22 @@ inline void ticks(NVGcontext *vg, float x, float y, float radius, int steps, NVG
         line(vg, x + radius * cs, y + radius * sn, x + r * cs, y + r * sn, .72f, c);
     }
 }
-inline void dial(NVGcontext *vg, float x, float y, float radius, const char *const *hz) {
+inline void dial(NVGcontext *vg, float x, float y, float radius, const char *const *hz, bool illuminated = false) {
     nvgSave(vg);
     nvgTranslate(vg, x, y);
     nvgScale(vg, radius / 74, radius / 74);
-    disc(vg, 0, 1, 74, gray(8));
-    nvgBeginPath(vg);
-    nvgCircle(vg, 0, 0, 73);
-    nvgFillPaint(vg, nvgLinearGradient(vg, 0, -74, 0, 74, gray(134), gray(40)));
-    nvgFill(vg);
-    disc(vg, 0, 0, 71, gray(19));
-    disc(vg, 0, 0, 69, gray(98));
-    disc(vg, 0, 0, 68, gray(9));
+    if (!illuminated) {
+        disc(vg, 0, 1, 74, gray(8));
+        nvgBeginPath(vg);
+        nvgCircle(vg, 0, 0, 73);
+        nvgFillPaint(vg, nvgLinearGradient(vg, 0, -74, 0, 74, gray(134), gray(40)));
+        nvgFill(vg);
+        disc(vg, 0, 0, 71, gray(19));
+        disc(vg, 0, 0, 69, gray(98));
+        disc(vg, 0, 0, 68, gray(9));
+    } else {
+        nvgGlobalAlpha(vg, 1.f - .32f * dimming());
+    }
     nvgBeginPath(vg);
     nvgArc(vg, 0, 0, 49, cvKnobAngle(0) - .025f, cvKnobAngle(1) + .025f, NVG_CW);
     nvgStrokePaint(vg, nvgRadialGradient(vg, 0, 0, 34, 65, rgbHex(0xffedb5), rgbHex(0xe5953e)));
@@ -128,6 +147,19 @@ inline void dial(NVGcontext *vg, float x, float y, float radius, const char *con
 }
 struct Needle : rack::widget::TransparentWidget {
     std::function<float()> read;
+    std::function<const char *const *()> legends;
+    std::shared_ptr<rack::window::Font> font;
+    void drawLayer(const DrawArgs &args, int layer) override {
+        TransparentWidget::drawLayer(args, layer);
+        if (layer != 1 || !legends || dimming() <= 0.f)
+            return;
+        const float r = box.size.x / 2;
+        nvgSave(args.vg);
+        nvgFontFaceId(args.vg, (font ? font : APP->window->uiFont)->handle);
+        dial(args.vg, r, r, r, legends(), true);
+        draw(args);
+        nvgRestore(args.vg);
+    }
     void draw(const DrawArgs &args) override {
         float a = cvKnobAngle(read()), r = box.size.x / 2, c = std::cos(a), s = std::sin(a);
         line(args.vg, r + r * .46f * c, r + r * .46f * s, r + r * .87f * c, r + r * .87f * s, 1.35f,

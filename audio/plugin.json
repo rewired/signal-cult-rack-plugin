@@ -344,6 +344,129 @@
         "Polyphonic"
       ],
       "manualUrl": "https://docs.signal-cult.works/audio/afterform/#afterform"
+    },
+    {
+      "slug": "LabHertz",
+      "name": "HERTZ",
+      "description": "Triangle-core oscillator with through-zero FM, phase modulation, sync and six parallel outputs",
+      "tags": [
+        "Oscillator",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "LabDoubleHertz",
+      "name": "DOUBLE HERTZ",
+      "description": "Two coupled triangle cores with bidirectional FM, phase locking, separate fine tuning and stereo blend",
+      "tags": [
+        "Oscillator",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "LabHuygens",
+      "name": "HUYGENS",
+      "description": "Clockable CV oscillator with continuous shape, skew, bipolar and unipolar outputs",
+      "tags": [
+        "LFO",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "LabDoubleHuygens",
+      "name": "DOUBLE HUYGENS",
+      "description": "Coupled CV oscillators with Sympathy, phase target and independent clock ratios",
+      "tags": [
+        "LFO",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "LabFessenden",
+      "name": "FESSENDEN",
+      "description": "Stereo frequency shifter with quadrature sidebands, ring modulation and a feedback loop",
+      "tags": [
+        "Effect",
+        "Ring modulator",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "LabHelmholtz",
+      "name": "HELMHOLTZ",
+      "description": "Eight coupled resonators with strike excitation, damping and stereo grouping",
+      "tags": [
+        "Filter",
+        "Physical modeling",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "LabBrown",
+      "name": "BROWN",
+      "description": "Linked random walks, drift, noise and sample and hold",
+      "tags": [
+        "Random",
+        "Sample and hold",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "LabFourier",
+      "name": "FOURIER",
+      "description": "Selective wave analyzer with quadrature detection, sweep and feedback",
+      "tags": [
+        "Filter",
+        "Analyzer"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "LabMadsen",
+      "name": "MADSEN",
+      "description": "Triggered stereo event recorder with pre-trigger memory and variable playback",
+      "tags": [
+        "Sampler",
+        "Recording"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "LabSchmitt",
+      "name": "SCHMITT",
+      "description": "Precision pulse pairs and bursts with adjustable edges and ringing",
+      "tags": [
+        "Clock generator",
+        "Function generator"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "LabFaraday",
+      "name": "FARADAY",
+      "description": "Three windings on a common magnetic core with flux measurement",
+      "tags": [
+        "Effect",
+        "Waveshaper"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "LabKelvin",
+      "name": "KELVIN",
+      "description": "Motor-driven RC null bridge with differential output and servo CV",
+      "tags": [
+        "Utility",
+        "Effect"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
     }
   ],
   "pluginUrl": "https://github.com/rewired/signal-cult-rack/tree/main/audio",

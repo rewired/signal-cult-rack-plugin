@@ -685,6 +685,26 @@
         "Blank",
         "Visual"
       ]
+    },
+    {
+      "slug": "LabLissajous",
+      "name": "LISSAJOUS",
+      "description": "XY phosphor scope with vector scene, image and mask outputs",
+      "tags": [
+        "Visual",
+        "Utility"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/video/"
+    },
+    {
+      "slug": "LabMarey",
+      "name": "MAREY",
+      "description": "Four moving pens, optical CV playback and video graph outputs",
+      "tags": [
+        "Visual",
+        "Utility"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/video/"
     }
   ]
 }

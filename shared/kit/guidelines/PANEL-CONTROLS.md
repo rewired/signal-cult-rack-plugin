@@ -170,3 +170,63 @@ centre up to increase frequency or time. Hold Shift for one tenth speed. Apply
 travel() to the pointer, both span endpoints and all live dots in both themes.
 A zero minimum uses a one-unit offset. Numeric entry, saved values, automation
 and CV response stay in physical units. Read the value from the Rack tooltip.
+
+### Laboratory dials
+
+The passive 270-degree dial uses a 74 px design radius. Keep nine evenly spaced pitch
+legends and the two-cycle trace below the centre clear of the pointer. The needle shows
+saved pitch. The scaled legends follow the first channel of the octave selector.
+HERTZ uses amber for audio, with eight octave centres and FULL (20 Hz to 20 kHz).
+HUYGENS uses the same dial and light layer in ice blue for 0.01–20 Hz CV.
+Show SYNC on clock acquisition, retain the saved free-rate pointer and show
+the actual output trace. The shared stepped encoder selects clock ratios
+and coupling polarity. Print the current value below it in both themes.
+Expose period in the free-rate tooltip. Label bipolar and unipolar outputs
+BI and UNI independently of colour.
+Use SteppedBaseCenterKnob with the standard Influence ring for discrete controls. Vertical
+drags change the selected band, Shift reduces speed, and the tooltip names the saved band.
+Draw the horizontal logo once as vector artwork outside the panel framebuffer.
+Fade its backlight in as rack brightness drops, respecting the halo setting.
+Keep the amber scale, pointer and live waveform on Rack's light layer in a dim rack.
+The bezel and controls follow room brightness. Check both panel themes with the
+room light at zero and at full brightness, including both DOUBLE HERTZ scales.
+The passive trace and labels never intercept clicks. Keep the same geometry in both themes.
+
+### Laboratory output controls
+
+Use the shared 38 px encoder in a four-column bank. Use a minimum 59 px
+horizontal pitch and 71 px row pitch. The last column pairs DRIVE above
+a four-position stepped encoder. Drag vertically to select DIRECT (default),
+DIODE, IRON or HYBRID. Show the selected name below the pointer and expose
+it in the Rack parameter tooltip. Retain the same positions in both themes.
+
+DRIVE starts at 50%. Drag the center for the base and the ring for signed
+Influence. At +100% Influence, 1 V adds ten percentage points. Clamp the
+result to 0–100%. Show the accent arc and live dot with CV connected.
+The saved setting is retained in DIRECT, where it has no audible effect.
+
+### Laboratory instruments with six inputs
+
+FESSENDEN, HELMHOLTZ, BROWN and LISSAJOUS share the 24 HP laboratory
+instrument layout in lab_instrument.hpp. Place three two-jack input cards
+at x = 23 and 55 px, with row centres at y = 94, 190 and 286 px. Keep the
+six outputs at x = 333.5 px, starting at y = 79 px with a 48 px pitch.
+Use the contrasting output card and native video ports for graph signals.
+
+The passive display occupies 226 × 148 px above two rows of four controls.
+Use 38 px encoders. Drag the centre vertically to change the value and the
+ring independently to change signed Influence. Keep the neutral ring with
+no cable, then show the modulation span and live dot when patched. Keep
+units in the tooltip and identify signal type by text independently of colour.
+Render the readout in the light layer and keep the same hit regions across
+both panel themes.
+
+### Laboratory eight-input instruments
+
+Use four pairs at x 23 and 55, y 87 + 74 × row (Rack pixels). Six outputs stay at x 333.5, y 79 + 48 × row. The 226 × 148 readout at (78,52) is passive. Use the shared meter and tube digits for backlit readings. Always pair status colours with labels, needle position or trace geometry. Preserve legibility in both themes and use Rack's light layer for emissive content.
+
+Use 38 px encoders at x 102 + 59 × column, y 239 and 310. Continuous CV controls use the shared centre and Influence drags with a neutral unpatched ring, signed span and live position when patched. Named choices snap to one value per detent and expose the selection via the native parameter tooltip. Retain the same centres and hit areas in both themes.
+
+### Lab Series identity
+
+All fourteen instruments use the 24 HP standard face and rails in both themes. Keep the Audio Hertz face assets identical to the Video Panel360 assets. Use LaboratoryBrand for the original signet followed by lowercase lab series in Oxanium SemiBold, with the second word in the signet's theme-specific red. Use the inverse mark for dim illumination. Keep the instrument and technical suffix on the same baseline in Roboto Condensed 300 and 100. Do not add a series number.

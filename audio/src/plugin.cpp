@@ -2,6 +2,9 @@
 
 #include "plate.hpp"
 void registerHotCathode(rack::Plugin*);
+void registerSeriesTwo(rack::Plugin*);
+void registerQuartetAudio(rack::Plugin*);
+void registerHertz(rack::Plugin*);
 void registerRotor(rack::Plugin*);
 void registerNixie(rack::Plugin*);
 void registerTension(rack::Plugin*);
@@ -38,6 +41,9 @@ void registerAudio(rack::Plugin* plugin) {
     registerAnalog(plugin);
     registerDrums(plugin);
     registerAfterform(plugin);
+    registerHertz(plugin);
+    registerQuartetAudio(plugin);
+    registerSeriesTwo(plugin);
 }
 
 #ifndef SC_COMBINED

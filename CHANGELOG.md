@@ -2,6 +2,29 @@
 
 [Manuals and downloads](https://docs.signal-cult.works/) · [Published releases](https://github.com/rewired/signal-cult-rack/releases) · [2.2.0 guide](docs/2.2.0.md)
 
+## Unreleased · Lab Series development builds
+
+The fourteen instruments share the standard panel finishes, the Signal Cult signet and a two-colour “lab series” wordmark. The model slugs below replace the previous development IDs. There are no aliases. The plugin slug remains `SignalCult`.
+
+Back up patches, selections and presets before loading them. In each SignalCult module entry, replace only the model slug using this table. Keep numeric module IDs, controls, storage and cables intact. For compressed patches preserve the complete archive including module storage. Magnetic Memory and Null Dance have updated examples.
+
+| Previous model | New model |
+| --- | --- |
+| `Hertz` | `LabHertz` |
+| `DoubleHertz` | `LabDoubleHertz` |
+| `Huygens` | `LabHuygens` |
+| `DoubleHuygens` | `LabDoubleHuygens` |
+| `Fessenden` | `LabFessenden` |
+| `Helmholtz` | `LabHelmholtz` |
+| `Brown` | `LabBrown` |
+| `Lissajous` | `LabLissajous` |
+| `Fourier` | `LabFourier` |
+| `Madsen` | `LabMadsen` |
+| `Schmitt` | `LabSchmitt` |
+| `Faraday` | `LabFaraday` |
+| `Kelvin` | `LabKelvin` |
+| `Marey` | `LabMarey` |
+
 ## 2.4.0
 
 ### Breaking change for local test builds

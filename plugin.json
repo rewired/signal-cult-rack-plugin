@@ -342,6 +342,17 @@
       "manualUrl": "https://docs.signal-cult.works/audio/drums/#hats"
     },
     {
+      "slug": "Afterform",
+      "name": "Afterform",
+      "description": "Dual sync capture wavetable oscillator with an excitable wave and polyphonic playback",
+      "tags": [
+        "Oscillator",
+        "Wavetable",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
       "slug": "Dust",
       "name": "Dust",
       "description": "Triggered or free-running stereo microsound voice",

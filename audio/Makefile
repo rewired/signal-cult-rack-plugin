@@ -13,6 +13,8 @@ build/src/ampcone/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 ifneq ($(PART),audio)
 SOURCES += src/strangepact/plugin.cpp
 endif
+SOURCES += src/afterform/plugin.cpp
+build/src/afterform/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 SOURCES += src/tape/plugin.cpp src/tension/plugin.cpp src/revenant/plugin.cpp
 build/src/tension/plugin.cpp.o: CXXFLAGS += -fno-finite-math-only
 DISTRIBUTABLES += res licenses LICENSE NOTICES.md README.md README.de.md CHANGELOG.md examples/filtercult
@@ -143,6 +145,12 @@ test-ambience-rack:
 	$(CXX) $(RACK_TEST_FLAGS) -std=c++17 -Wall -Wextra -Werror tests/ambience_rack.cpp -L"$(RACK_RUNTIME)" -L$(RACK_DIR) -lRack -pthread -o build/check-ambience-rack
 	$(RACK_TEST_ENV) ./build/check-ambience-rack
 
+.PHONY: test-afterform
+test-afterform:
+	@mkdir -p build
+	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/afterform.cpp -o build/check-afterform
+	./build/check-afterform
+
 .PHONY: test-revenant
 test-revenant:
 	@mkdir -p build
@@ -199,4 +207,4 @@ test-drums:
 	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror tests/drums.cpp -o build/check-drums
 	./build/check-drums
 
-test-native: test-wdf test-drums test-analog test-ambience-rack test-rotor test-hot-cathode test-tubes test-tube-distortion test-nixie test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-strangepact test-strangepact-rack
+test-native: test-wdf test-drums test-analog test-ambience-rack test-rotor test-hot-cathode test-tubes test-tube-distortion test-nixie test-afterform test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-strangepact test-strangepact-rack

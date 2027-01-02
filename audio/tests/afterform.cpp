@@ -2,7 +2,70 @@
 #include <cassert>
 #include <limits>
 using namespace afterform;
+float distance(const Wave& a, const Wave& b) {
+    float sum = 0;
+    for (int i = 0; i < N; i++)
+        sum += std::abs(a[i] - b[i]);
+    return sum / N;
+}
+void driveModels() {
+    Wave a{}, b{};
+    for (int i = 0; i < N; i++) {
+        a[i] = std::sin(6.283185307f * i / N);
+        b[i] = std::sin(6.283185307f * 31 * i / N);
+    }
+    Wave results[ModelCount]{};
+    for (int m = 0; m < ModelCount; m++) {
+        WriteHead h;
+        h.write(a, b, 0, 0, .8f, m, 500);
+        assert(h.target == a);
+        for (int j = 0; j < 90; j++)
+            h.write(a, b, .2f, .77f, .8f, m, 500);
+        results[m] = h.target;
+        for (int n = 0; n < m; n++)
+            assert(distance(results[n], results[m]) > .0001f);
+        if (m == Original) {
+            for (int i = 0; i < N; i++) {
+                float x = lerp(a[i], b[i], .2f);
+                assert(std::abs(h.target[i] - x * (1 + 4 * .77f) / (1 + 4 * .77f * std::abs(x))) < 1e-6f);
+            }
+        }
+        if (m == Iron || m == Hybrid)
+            assert(std::abs(h.core.soft.moving) > 1e-6);
+        if (m == Tape || m == Hybrid)
+            assert(std::abs(h.cells[N / 4].memory.moving) > .1);
+        if (m >= Wdf)
+            assert(h.diode.average.ready);
+    }
+    WriteHead fast, slow;
+    for (int i = 0; i < 30; i++) {
+        fast.write(a, b, 0, .9f, 0, Tape, 500);
+        slow.write(a, b, 0, .9f, 1, Tape, 500);
+    }
+    fast.write(a, b, 1, .9f, 0, Tape, 500);
+    slow.write(a, b, 1, .9f, 1, Tape, 500);
+    assert(distance(fast.target, slow.target) > .04f);
+    for (float rate : {44100.f, 48000.f, 96000.f, 192000.f}) {
+        String st;
+        float tick = rate / int(rate / 500);
+        for (int j = 0; j < 900; j++) {
+            st.advance(a, b, (j % 19) / 18.f, 1, 1, .02f, 1, .4f, j % 29 == 0 ? .5f : 0,
+                       (j / 37) % ModelCount, tick);
+            for (auto x : st.shape)
+                assert(std::isfinite(x) && std::abs(x) <= 1.3f);
+        }
+    }
+    WriteHead h;
+    h.write(a, b, 0, 1, 1, Original, 500);
+    Wave start = h.target;
+    h.write(a, b, 0, 1, 1, WdfAA, 500);
+    assert(h.fade == .125f && distance(h.target, start) < .1f);
+    for (int i = 0; i < 7; i++)
+        h.write(a, b, 0, 1, 1, WdfAA, 500);
+    assert(h.fade == 1.f);
+}
 int main() {
+    driveModels();
     Recorder r;
     auto feed = [&](int periods, int mode, float offset, bool frozen = false) {
         for (int i = 0; i < 64 * periods; i++)

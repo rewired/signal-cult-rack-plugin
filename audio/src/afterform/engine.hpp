@@ -1,16 +1,12 @@
 #pragma once
+#include "drive.hpp"
 #include <array>
 #include <algorithm>
 #include <cmath>
 
 namespace afterform {
-constexpr int N = 256;
-using Wave = std::array<float, N>;
 inline float clean(float x) {
     return std::isfinite(x) ? std::clamp(x, -20.f, 20.f) : 0.f;
-}
-inline float lerp(float a, float b, float t) {
-    return a + (b - a) * t;
 }
 inline float read(const Wave& w, float phase) {
     float p = (phase - std::floor(phase)) * N;
@@ -67,13 +63,14 @@ struct Recorder {
 // A damped periodic string with a moving rest shape. Fixed 500 Hz simulation,
 // crossfaded on playback so a capture cannot step the audio output.
 struct String {
+    WriteHead head;
     Wave shape{}, prior{}, velocity{};
     void advance(const Wave& a, const Wave& b, float mix, float drive, float memory, float spring,
-                 float tension, float spread, float impulse) {
+                 float tension, float spread, float impulse, int model = Original, float tickRate = 500) {
+        head.write(a, b, mix, drive, memory, model, tickRate);
         prior = shape;
         for (int i = 0; i < N; i++) {
-            float rest = lerp(a[i], b[i], mix);
-            float target = rest * (1 + 4 * drive) / (1 + 4 * drive * std::abs(rest));
+            float target = head.target[i];
             float lap = prior[(i + 1) % N] + prior[(i + N - 1) % N] - 2 * prior[i];
             float kick = impulse * ((i >= 36 && i < 44) ? 1.f : (i >= 44 && i < 52) ? -1.f : 0.f);
             float v = velocity[i] * (.52f + .46f * memory) + (.005f + .16f * spring) * (target - prior[i]) +

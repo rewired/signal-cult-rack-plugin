@@ -20,7 +20,7 @@ enum Control {
     Phase,
     Count
 };
-enum Param { Freeze = 2 * Count, Capture, Strike, ModeParam, Params };
+enum Param { Freeze = 2 * Count, Capture, Strike, ModeParam, DriveParam, Params };
 enum Input { InA, SyncA, InB, SyncB, Take, Hold, Excite, Oct, Reset, CV, Inputs = CV + Count };
 enum Output { Main, Sub, Eoc, Env, A, B, Outputs };
 struct Spec {
@@ -35,6 +35,7 @@ constexpr Spec specs[] = {{"CYC A", "Sync periods A", 1},     {"CYC B", "Sync pe
                           {"IMPACT", "Excitation depth", .6}, {"PITCH", "Pitch", .5},
                           {"FM", "Frequency modulation", .5}, {"PHASE", "Phase offset", 0}};
 constexpr const char* modes[] = {"CAPTURE", "LIVE", "ACCUMULATE"};
+constexpr const char* models[] = {"ORIGINAL", "TAPE", "IRON", "WDF", "WDF + ADAA", "HYBRID"};
 struct Afterform : sc::ui::CvBankModule {
     Recorder rec[2];
     String body;
@@ -77,6 +78,9 @@ struct Afterform : sc::ui::CvBankModule {
         configButton(Capture, "Capture next complete window");
         configButton(Strike, "Strike the wave");
         configSwitch(ModeParam, 0, 2, Live, "Recording", {"Capture", "Live", "Accumulate"});
+        configSwitch(DriveParam, 0, ModelCount - 1, Original, "Drive model",
+                     std::vector<std::string>(std::begin(models), std::end(models)))
+            ->randomizeEnabled = false;
         const char* ins[] = {"Audio A",
                              "Cycle sync A",
                              "Audio B",
@@ -212,7 +216,8 @@ struct Afterform : sc::ui::CvBankModule {
             if (!stop) {
                 float mix = rec[0].valid ? (rec[1].valid ? v[Blend] : 0) : 1;
                 body.advance(rec[0].wave, rec[1].wave, mix, v[Drive], v[Memory], v[Return], v[Tension],
-                             v[Diffuse], kick * v[Impact] * .52f);
+                             v[Diffuse], kick * v[Impact] * .52f, choice(DriveParam),
+                             args.sampleRate / frames);
                 energy = std::max(energy * .98f, std::abs(kick) * v[Impact]);
             } else
                 body.prior = body.shape;
@@ -345,32 +350,46 @@ struct Panel : sc::ui::CvBankPanel {
                 chrome->addChild(new Caption({x + 32, y - 13}, {56, 14}, specs[i].label, 9));
             }
         }
-        for (int i = 0; i < 3; i++) {
-            int p = i == 2 ? ModeParam : i;
-            float x = i == 2 ? 82 : 82 + 126 * i, y = i == 2 ? 315 : 265, w = i == 2 ? 246 : 120;
-            chrome->addChild(new Caption({x, y - 17}, {w, 15},
-                                         i == 2 ? "RECORDING"
-                                         : i    ? "SYNC PERIODS B"
-                                                : "SYNC PERIODS A",
-                                         9));
+        constexpr int selectors[] = {CyclesA, CyclesB, ModeParam, DriveParam};
+        constexpr const char* titles[] = {"SYNC PERIODS A", "SYNC PERIODS B", "RECORDING", "DRIVE MODEL"};
+        for (int i = 0; i < 4; i++) {
+            int p = selectors[i];
+            float x = 82 + 126 * (i % 2), y = i < 2 ? 265 : 315, w = 120;
+            chrome->addChild(new Caption({x, y - 17}, {w, 15}, titles[i], 9));
             auto* button = new sc::ui::PanelActionButton;
             button->box = {{x, y}, {w, 24}};
             button->chevron = {pluginInstance, "expand_more"};
             button->accent = [accent] { return sc::panelAccent(accent()); };
             button->value = [m, p]() -> std::string {
-                int n = m ? m->choice(p) : 1;
+                int n = m ? m->choice(p) : p == DriveParam ? 0 : 1;
+                if (p == DriveParam)
+                    return models[std::clamp(n, 0, int(ModelCount) - 1)];
                 return p == ModeParam ? std::string(modes[n])
                                       : std::to_string(n) + (n == 1 ? " cycle" : " cycles");
             };
             button->hint = button->value;
+            if (p == DriveParam)
+                button->hint = [m]() -> std::string {
+                    constexpr const char* hints[] = {"Original saturation",
+                                                     "Rate-dependent tape memory per phase point",
+                                                     "Dynamic transformer core",
+                                                     "WDF diode clipper",
+                                                     "WDF diodes with antiderivative antialiasing",
+                                                     "Tape, transformer and WDF diodes with ADAA"};
+                    return hints[m ? std::clamp(m->choice(DriveParam), 0, int(ModelCount) - 1) : 0];
+                };
             button->activate = [m, p] {
                 if (!m)
                     return;
                 auto* menu = createMenu();
                 menu->addChild(createMenuLabel(m->getParamQuantity(p)->name));
-                for (int n = p == ModeParam ? 0 : 1; n <= (p == ModeParam ? 2 : 16); n++) {
+                auto* q = m->getParamQuantity(p);
+                for (int n = int(q->getMinValue()); n <= int(q->getMaxValue()); n++) {
                     menu->addChild(createCheckMenuItem(
-                        p == ModeParam ? std::string(modes[n]) : std::to_string(n), "",
+                        p == DriveParam  ? std::string(models[n])
+                        : p == ModeParam ? std::string(modes[n])
+                                         : std::to_string(n),
+                        "",
                         [id = m->id, p, n] {
                             auto* a = sc::findModule<Afterform>(id);
                             return a && a->choice(p) == n;

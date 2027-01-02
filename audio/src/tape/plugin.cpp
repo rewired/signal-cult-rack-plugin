@@ -7,7 +7,7 @@
 
 namespace tape {
 using namespace rack;
-enum Param { Play = 2 * Count, Record, Dub, Reverse, Home, Clear, Magnetic, Heads, MotorMode, Position1, Position2, Position3, Resolution, Note1, Note2, Note3, Source, Regenerate, PrintEcho, Params };
+enum Param { Play = 2 * Count, Record, Dub, Reverse, Home, Clear, Magnetic, Heads, MotorMode, Position1, Position2, Position3, Resolution, Note1, Note2, Note3, Source, Regenerate, PrintEcho, Response, Params };
 enum In { Left, Right, RunGate, RecGate, RevGate, Reset, CV, DubGate = CV + Count, EraseGate, ClockIn, Inputs };
 enum Out { MixL, MixR, LoopL, LoopR, EchoL, EchoR, End, Outputs };
 constexpr const char *inputsText[] = {"L", "R", "RUN", "REC", "REV", "RST"};
@@ -122,6 +122,7 @@ struct Tape : sc::ui::CvBankModule {
             configSwitch(Note1 + i, 0, noteCount - 1, 0, string::f("Head %d timing", i + 1), labels);
         configSwitch(Source, 0, 2, 0, "Echo source", {"Live", "Tape", "Both"});
         configSwitch(Regenerate, 0, 1, 0, "Echo feedback", {"Normal", "Regenerate"});
+        configSwitch(Response, 0, 1, 0, "Magnetic response", {"Original", "Rate-dependent"});
         configSwitch(PrintEcho, 0, 1, 0, "Record echoes", {"Off", "Print while recording"});
         configInput(ClockIn, "Clock for one-pass recording");
         configSwitch(Resolution, 0, 8, 0, "Clock pulses per quarter",
@@ -222,7 +223,7 @@ struct Tape : sc::ui::CvBankModule {
                 c[Length] = defaults[Length];
         }
         float l = inputs[Left].getVoltage();
-        deck.model = {flag(Magnetic), flag(Heads), flag(MotorMode)};
+        deck.model = {flag(Magnetic), flag(Heads), flag(MotorMode), flag(Response)};
         deck.echoSource = EchoSource(std::clamp(int(params[Source].getValue() + .5f), 0, 2));
         deck.regenerate = flag(Regenerate);
         deck.printEcho = flag(PrintEcho);
@@ -518,7 +519,7 @@ struct Panel : sc::ui::CvBankPanel {
         sc::addAccentMenu(menu, source);
         if (!source)
             return;
-        for (int param : {Regenerate, PrintEcho}) {
+        for (int param : {Regenerate, PrintEcho, Response}) {
             auto *setting = static_cast<engine::SwitchQuantity *>(source->getParamQuantity(param));
             menu->addChild(createIndexSubmenuItem(setting->name, setting->labels,
                 [id = source->id, param] {

@@ -100,7 +100,7 @@ struct ControlModule:sc::ModuleBase {
     }
     void process(const ProcessArgs&) override;
 };
-constexpr int MORE=COLOR+1, SLOTS=MORE+4, STRIDE=11, PARAM_END=SLOTS+STRIDE*MaxSteps;
+constexpr int MORE=COLOR+1, SLOTS=MORE+4, STRIDE=11, DIODE_INPUT=SLOTS+STRIDE*MaxSteps, PARAM_END=DIODE_INPUT+1;
 inline int auxParam(int n,int i,bool depth=false){
     if(n>=0)return SLOTS+n*STRIDE+3+i+(depth?4:0);
     if(i<2)return SHAPE+i+(depth?COUNT:0);

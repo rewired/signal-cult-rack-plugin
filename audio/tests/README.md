@@ -2,6 +2,8 @@
 
 [Signal Cult for VCV Rack](https://docs.signal-cult.works/)
 
+See the [analog model bench](WDF.md) for Hot Cathode, Tape and Filter Rite comparisons.
+
 Run `make test-drift RACK_DIR=/path/to/Rack-SDK` in audio/ for the DSP, transport and Scenes checks. These tests run without a window or audio device. On Windows, put Rack Free on PATH as the SDK supplies only an import library. On macOS and Linux, set `RACK_RUNTIME` to the directory containing the matching libRack.dylib or libRack.so. CI builds the test binaries on Windows and runs them against Rack Free on Linux and both macOS architectures. Use clang-format 19.1.7 with the repository configuration for files under `src/drift`.
 
 Run from the audio directory in MSYS2 MinGW64 with RACK_DIR set to Rack SDK 2.6.6. Set RACK_HOME to the Rack Free 2.6.6 application directory. Use an isolated test directory with the freshly built SignalCult folder, Inklen-CableColourKey, MindMeldModular, Stoermelder-P1, Fundamental, Valley, Atomic, VultModulesFree, SurgeXTRack and PUNOVintage under its plugins/ directory. The test host uses Rack developer mode.

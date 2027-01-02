@@ -14,7 +14,7 @@ struct Display:widget::TransparentWidget {
         float gain=1.f;
     } previous[16];
     int channels=1,visibleCount=1,front=0,hoverDot=-1;
-    int probeCursor=0;
+    int probeCursor=0, diodeInput=0;
     bool summed=false;
     int source=0;
     unsigned hidden=0;
@@ -118,6 +118,11 @@ struct Display:widget::TransparentWidget {
             previous[ch].visible=false;
         }
         visibleCount=summed?0:1;
+        int nextInput=m ? m->diodeInput() : 0;
+        if(nextInput!=diodeInput){
+            diodeInput=nextInput;
+            for(auto& cache:previous)cache.valid=false;
+        }
         int probeBudget=4;
         if(!summed)updateCurve(front,probeBudget,true);
         for(int step=0;step<channels;step++){
@@ -151,6 +156,7 @@ struct Display:widget::TransparentWidget {
         cache.patched=state.patched;
         cache.values=state.values;
         auto s=FilterRite::setting(state.values.data(),state.gate,tuning);
+        s.diodeInput=diodeInput;
         s.patched=state.patched;
         const double mix=s.mix;
         s.mix=1;

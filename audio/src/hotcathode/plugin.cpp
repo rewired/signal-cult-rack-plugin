@@ -146,7 +146,7 @@ struct HotCathode : sc::ui::CvBankModule {
         configSwitch(Screen,0,2,1,"Screen voltage",{"80%","100%","110%"});
         configSwitch(Sag,0,2,1,"Supply resistance",{"Stiff","Nominal","Double"});
         configSwitch(Reserve,0,2,1,"Reservoirs",{"8 uF","16 uF","47 uF"});
-        configSwitch(Core,0,2,1,"Transformer core",{"Linear","Nominal","Early saturation"});
+        configSwitch(Core,0,3,1,"Transformer core",{"Linear","Nominal","Early saturation","Dynamic hysteresis"});
         configSwitch(Stereo,0,2,0,"Stereo coupling",{"Dual mono","Shared supply","Shared supply and bias"});
         configSwitch(Monitor,0,3,0,"GRID A/B outputs",{"Control current","Supply sag","Flux","Screen current"});
         configSwitch(ModelSelect, 0, 1, 1, "Circuit", {"A - Original", "B - Calibrated"});
@@ -205,12 +205,13 @@ struct HotCathode : sc::ui::CvBankModule {
             options.cathode=choice(this,BiasMode,1);
             int wire=t==6 ? 0 : choice(this,Wiring,2);
             int voltage=wire || t==6 ? 1 : choice(this,Screen,2);
-            int sag=choice(this,Sag,2), reserve=choice(this,Reserve,2), core=choice(this,Core,2);
+            int sag=choice(this,Sag,2), reserve=choice(this,Reserve,2), core=choice(this,Core,3);
             options.tap=wire==1 ? (t==3 ? .21 : .4) : wire==2 ? 1. : 0.;
             options.screen=voltage==0 ? .8 : voltage==1 ? 1 : 1.1;
             options.sag=sag;
             options.reserve=reserve==0 ? .5 : reserve==1 ? 1. : 47./16;
-            options.core=core;
+            options.hysteresis=core==3;
+            options.core=options.hysteresis ? 1 : core;
             stereo=choice(this,Stereo,2);
             if (!options.cathode && stereo == 2) stereo = 1;
             monitor=choice(this,Monitor,3);

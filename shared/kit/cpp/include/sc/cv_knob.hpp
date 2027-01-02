@@ -386,6 +386,9 @@ struct BaseCenterKnob : rack::app::Knob {
     }
 };
 
+// A snapped quantity rounds each write. Accumulate sub-step motion locally
+// so ordinary mouse events still advance a short list of choices. Rack's
+// Knob base owns drag start/end, cursor locking, mapping and undo history.
 struct SteppedBaseCenterKnob : BaseCenterKnob {
     float position = 0.f;
 
@@ -409,6 +412,30 @@ struct SteppedBaseCenterKnob : BaseCenterKnob {
         const float delta = -e.mouseDelta.y * rack::settings::knobLinearSensitivity * range * speed * fine;
         position = rack::math::clamp(position + delta, q->getMinValue(), q->getMaxValue());
         q->setValue(std::round(position));
+    }
+};
+
+// Logarithmic travel for physical parameters. Preserve host values, automation
+// and CV amounts in their original units. A 1-unit offset keeps zero reachable.
+struct LogBaseCenterKnob : BaseCenterKnob {
+    float position = 0;
+    static float travel(float linear, float lo, float hi) {
+        const float a = lo > 0 ? lo : 1.f;
+        return std::log1p(linear * (hi-lo) / a) / std::log1p((hi-lo) / a);
+    }
+    void onDragStart(const DragStartEvent& e) override {
+        BaseCenterKnob::onDragStart(e);
+        if (auto* q = getParamQuantity())
+            position = travel(q->getScaledValue(), q->getMinValue(), q->getMaxValue());
+    }
+    void onDragMove(const DragMoveEvent& e) override {
+        auto* q = getParamQuantity();
+        if (!q || e.button != GLFW_MOUSE_BUTTON_LEFT || !e.mouseDelta.y) return;
+        const float fine = (APP->window->getMods() & GLFW_MOD_SHIFT) ? .1f : 1.f;
+        position = rack::math::clamp(position - e.mouseDelta.y *
+            rack::settings::knobLinearSensitivity * speed * fine, 0.f, 1.f);
+        const float lo = q->getMinValue(), a = lo > 0 ? lo : 1.f;
+        q->setValue(lo + a * std::expm1(position * std::log1p((q->getMaxValue()-lo)/a)));
     }
 };
 

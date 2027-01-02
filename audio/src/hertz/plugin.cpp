@@ -26,9 +26,10 @@ struct Trace {
     }
 };
 template <bool D> struct Oscillator final : sc::ModuleBase {
-    static constexpr int count = D ? 10 : 8, ins = D ? 12 : 8, soft = 2 * count, all = soft + 1;
+    static constexpr int count = D ? 10 : 8, ins = D ? 13 : 9, soft = 2 * count, all = soft + 1;
     // Append controls so existing cables, automation and Influence IDs are stable.
     static constexpr int range = all + 1, shapeA = D ? range + 2 : 3, end = range + (D ? 4 : 1);
+    static constexpr int drive = 2 * end - range, stage = drive + 2;
     std::atomic<uint32_t> bands{packBands(fullRange, fullRange)};
     struct Pitch : engine::ParamQuantity {
         int band() { return rangeIndex(module->params[range + paramId].getValue(), 0); }
@@ -39,9 +40,9 @@ template <bool D> struct Oscillator final : sc::ModuleBase {
         }
     };
     static const char *inputName(int i) {
-        static const char *names[] = {"V/OCT", "FINE", "FM", "PM", "PWM", "SYNC", "SHAPE", "RANGE"};
+        static const char *names[] = {"V/OCT", "FINE", "FM", "PM", "PWM", "SYNC", "SHAPE", "RANGE", "DRIVE"};
         static const char *pair[] = {"V/OCT A", "V/OCT B", "FINE A",  "FINE B",  "FM A",  "FM B",
-                                     "PULL",    "SYNC",    "SHAPE A", "SHAPE B", "RNG A", "RNG B"};
+                                     "PULL",    "SYNC",    "SHAPE A", "SHAPE B", "RNG A", "RNG B", "DRIVE"};
         return D ? pair[i] : names[i];
     }
     static const char *outputName(int i) {
@@ -50,6 +51,8 @@ template <bool D> struct Oscillator final : sc::ModuleBase {
         return D ? pair[i] : names[i];
     }
     static int port(int i) {
+        if (i == drive)
+            return ins - 1;
         if (i >= range) {
             if constexpr (D)
                 return i >= shapeA ? 8 + i - shapeA : 10 + i - range;
@@ -60,6 +63,8 @@ template <bool D> struct Oscillator final : sc::ModuleBase {
         return D ? pair[i] : single[i];
     }
     static int influence(int i) {
+        if (i == drive)
+            return drive + 1;
         // Keep one Influence slot per base parameter across both models.
         return i >= range ? end + i - range : count + i;
     }
@@ -72,7 +77,11 @@ template <bool D> struct Oscillator final : sc::ModuleBase {
     Oscillator() {
         setDefaultAccent(sc::ProductId::Audio);
         hasSelectableAccent = true;
-        config(2 * end - range, ins, 6, D ? 1 : 0);
+        config(stage + 1, ins, 6, D ? 1 : 0);
+        configParam(drive, 0, 1, .5f, "Output drive", " %", 0, 100);
+        configParam(influence(drive), -1, 1, 1, "Drive influence", " %", 0, 100);
+        configSwitch(stage, Direct, Hybrid, Direct, "Output stage", {"Direct", "Diode", "Iron", "Hybrid"})
+            ->randomizeEnabled = false;
         if constexpr (D)
             configLight(0, "Phase lock");
         auto tune = [&](int i, const char *name, float v) {
@@ -163,9 +172,11 @@ template <bool D> struct Oscillator final : sc::ModuleBase {
             o.setChannels(channels);
         for (int ch = 0; ch < channels; ++ch) {
             Controls c;
+            c.stage = std::clamp(int(std::round(params[stage].getValue())), int(Direct), int(Hybrid));
+            c.drive = value(drive, ch);
             int bandA = int(value(range, ch)), bandB = D ? int(value(range + 1, ch)) : 2;
             if (ch == 0)
-                bands.store(packBands(bandA, bandB), std::memory_order_relaxed);
+                bands.store(packBands(bandA, bandB) | (uint32_t(c.stage) << 6), std::memory_order_relaxed);
             c.morph[0] = value(shapeA, ch);
             auto hz = [&](int i, int fine) {
                 const int band = i ? bandB : bandA;
@@ -209,9 +220,14 @@ template <bool D> struct Oscillator final : sc::ModuleBase {
 template <bool D> Vec inputPosition(int i) {
     if constexpr (D) {
         const int rows[] = {0, 0, 1, 1, 2, 2, 5, 5, 3, 3, 4, 4};
-        return {23.f + 32 * (i % 2), 79.f + 48 * rows[i]};
+        if (i == 12)
+            return {39.f, 328.f};
+        return {23.f + 32 * (i % 2), 76.f + 42 * rows[i]};
     }
-    return {26.5f, 74.f + 37 * i};
+    return {26.5f, 73.f + 32.5f * i};
+}
+template <bool D> Vec bankPosition(int i) {
+    return {(D ? 102.f : 87.f) + (i % 4) * (D ? 59.f : 64.f), i < 4 ? 239.f : 310.f};
 }
 template <bool D> struct Face : widget::TransparentWidget {
     std::shared_ptr<window::Font> font;
@@ -262,15 +278,14 @@ template <bool D> struct Face : widget::TransparentWidget {
             }
         }
         line(vg, D ? 76 : 56, 208, 304, 208, .65f, pal.divider);
-        const char *names[] = {"TZ FM", "SHAPE", "PULSE", "PHASE", "DRIFT", "SUB"};
-        const char *pair[] = {"A > B", "PULL", "B > A", "PHASE", "DRIFT", "BLEND"};
-        for (int i = 0; i < 6; ++i) {
-            float x = (D ? 110 : 98) + (i % 3) * (D ? 79 : 82), y = i < 3 ? 239 : 311;
-            ticks(vg, x, y, i == 1 ? 28 : 22, 20, sub);
-            label(vg, x, y + 32, D ? pair[i] : names[i], 8.4f, ink, .6f);
+        static const char *const stages[] = {"DIRECT", "DIODE", "IRON", "HYBRID"};
+        const char *names[] = {"TZ FM", "SHAPE", "PULSE", "DRIVE", "PHASE", "DRIFT", "SUB"};
+        const char *pair[] = {"A > B", "PULL", "B > A", "DRIVE", "PHASE", "DRIFT", "BLEND"};
+        for (int i = 0; i < 8; ++i) {
+            Vec p = bankPosition<D>(i);
+            ticks(vg, p.x, p.y, 22, i == 7 ? 3 : 20, sub);
+            label(vg, p.x, p.y + 31, i == 7 ? stages[bands >> 6] : (D ? pair[i] : names[i]), 8, ink, .45f);
         }
-        line(vg, D ? 137 : 126, 239, D ? 154 : 146, 239, .75f, sub);
-        line(vg, D ? 224 : 214, 239, D ? 241 : 234, 239, .75f, sub);
     }
 };
 template <bool D> struct Panel : PanelBase {
@@ -355,8 +370,9 @@ template <bool D> struct Panel : PanelBase {
             addChild(createLightCentered<LargeLight<YellowLight>>({189, 101}, m, 0));
         }
         for (int j = 0; j < 6; ++j)
-            knob(m, 2 + j, {(D ? 110.f : 98.f) + (D ? 79 : 82) * (j % 3), j < 3 ? 239.f : 311.f},
-                 j == 1 ? 54 : 42);
+            knob(m, 2 + j, bankPosition<D>(j < 3 ? j : j + 1), 38);
+        knob(m, M::drive, bankPosition<D>(3), 38);
+        addEncoder<SteppedBaseCenterKnob>(*this, bankPosition<D>(7), m, M::stage, 38);
     }
     void knob(M *m, int i, Vec pos, int size) {
         int jack = M::port(i);

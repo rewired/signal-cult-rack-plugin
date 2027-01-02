@@ -86,18 +86,20 @@ struct LaboratoryBrand : PanelBrand {
     }
 };
 // Non-CV controls use the same cap geometry and gesture as a CV center.
-struct Encoder : BaseCenterKnob {
+template <class Base = BaseCenterKnob> struct Encoder : Base {
+    using DrawArgs = rack::widget::Widget::DrawArgs;
     CvKnobGeometry geom;
     void draw(const DrawArgs &args) override {
-        auto *q = getParamQuantity();
+        auto *q = this->getParamQuantity();
         CvKnobVisualState s;
         s.baseNorm = q ? q->getScaledValue() : .5f;
         drawCvKnob(args.vg, geom, s, rack::settings::preferDarkPanels, productAccent(ProductId::Audio));
     }
 };
+template <class Base = BaseCenterKnob>
 inline void addEncoder(rack::app::ModuleWidget &panel, rack::math::Vec pos, rack::engine::Module *m, int id,
                        int size) {
-    auto *k = rack::createParam<Encoder>(pos, m, id);
+    auto *k = rack::createParam<Encoder<Base>>(pos, m, id);
     k->geom = encoderGeometry(size);
     k->box.size = {k->geom.size, k->geom.size};
     k->box.pos = pos.minus(k->box.size.div(2));

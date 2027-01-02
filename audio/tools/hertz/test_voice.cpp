@@ -23,6 +23,25 @@ int main() {
     assert(std::abs(tuneHz(fullRange, 24) - 20000.) < 1e-6);
     for (int rate : {44100, 48000, 96000})
         assert(std::abs(limitedHz(fullRange, tuneHz(fullRange, 24), rate) - 20000.) < 1e-6);
+    for (int stage = Direct; stage < StageCount; ++stage) {
+        OutputBank<2> pair{}, solo{};
+        float difference = 0;
+        for (int i = 0; i < 2048; ++i) {
+            float a[] = {float(std::sin(i * .013)), .4f}, b[] = {0.f, .4f};
+            pair.prepare(stage, .9f, 1. / 48000);
+            solo.prepare(stage, .9f, 1. / 48000);
+            pair.process(a);
+            solo.process(b);
+            assert(std::isfinite(a[0]) && std::isfinite(a[1]));
+            difference += std::abs(a[1] - b[1]);
+        }
+        assert(stage >= Iron ? difference > 1 : difference == 0);
+        for (int i = 0; i < 260; ++i)
+            pair.prepare(Direct, 0, 1. / 48000);
+        float dry[] = {.5f, -.8f};
+        pair.process(dry);
+        assert(!pair.enabled && dry[0] == .5f && dry[1] == -.8f);
+    }
     hertz::Filter kernel;
     for (int i = 0; i < 4; ++i) {
         assert(hertz::rangeIndex(2, i - 2) == i);

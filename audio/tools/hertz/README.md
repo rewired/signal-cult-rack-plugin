@@ -70,3 +70,24 @@ The listening fixture uses [Pulses](https://library.vcvrack.com/Fundamental/Puls
 [GLUE](https://library.vcvrack.com/Stoermelder-P1/Glue),
 [GOTO](https://library.vcvrack.com/Stoermelder-P1/Goto) and
 [Cable Colour Key](https://library.vcvrack.com/Inklen-CableColourKey/CableColourKey).
+
+## Output stage comparison
+
+Run `python audio/tools/hertz/stage_listen.py` with NumPy and g++ on PATH.
+Open `build/Hertz-Output-Stages.html` in Edge or Chrome. Start at low volume.
+Use A through D during playback. Each two-second loop uses the Rack voice
+at 48 kHz after a one-second warmup. The page matches each clip to 0.125
+RMS and switches synchronously with an 18 ms fade. Rack uses static trims
+and a 5 ms transition so changes in dynamics remain audible.
+
+- DIRECT bypasses the stage and ignores DRIVE.
+- DIODE uses the shared WDF clipper with first-order ADAA.
+- IRON uses a low-frequency flux state and two magnetic memory elements.
+- HYBRID feeds the diode output into that magnetic stage.
+
+These are experimental responses. No specific transformer was measured.
+With DOUBLE HERTZ, listen to B alone while A runs at 55 Hz. IRON and
+HYBRID let both oscillators load the same core within each voice. A can
+modulate the gain of B without mixing A into B. The stage precedes the
+output matrix and follows the FM feedback taps. HERTZ uses independent
+stages for each waveform before sub mixing.

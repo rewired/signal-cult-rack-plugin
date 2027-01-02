@@ -184,3 +184,16 @@ Keep the amber scale, pointer and live waveform on Rack's light layer in a dim r
 The bezel and controls follow room brightness. Check both panel themes with the
 room light at zero and at full brightness, including both DOUBLE HERTZ scales.
 The passive trace and labels never intercept clicks. Keep the same geometry in both themes.
+
+### Laboratory output controls
+
+Use the shared 38 px encoder in a four-column bank. Use a minimum 59 px
+horizontal pitch and 71 px row pitch. The last column pairs DRIVE above
+a four-position stepped encoder. Drag vertically to select DIRECT (default),
+DIODE, IRON or HYBRID. Show the selected name below the pointer and expose
+it in the Rack parameter tooltip. Retain the same positions in both themes.
+
+DRIVE starts at 50%. Drag the center for the base and the ring for signed
+Influence. At +100% Influence, 1 V adds ten percentage points. Clamp the
+result to 0–100%. Show the accent arc and live dot with CV connected.
+The saved setting is retained in DIRECT, where it has no audible effect.

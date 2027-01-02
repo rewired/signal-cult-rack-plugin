@@ -1,4 +1,5 @@
 #pragma once
+#include "output_stage.hpp"
 #include <array>
 #include <cstdint>
 #include <algorithm>
@@ -53,11 +54,14 @@ struct Controls {
     float fm[2] = {};
     float morph[2]{}, width = .5f, phase = 0, drift = 0, sub = 0;
     float ab = 0, ba = 0, pull = 0, blend = .5f;
+    int stage = Direct;
+    float drive = .5f;
     bool sync = false, soft = false;
 };
 template <bool Dual> struct Voice {
     static constexpr int lanes = Dual ? 2 : 6;
     Hertz osc[2];
+    OutputBank<lanes> output;
     Decimator filter[lanes];
     float stages[5]{}, dc[lanes]{}, last[2]{};
     double lfo = 0, slow = 0;
@@ -94,7 +98,9 @@ template <bool Dual> struct Voice {
                  : 0.;
         auto &a = osc[0];
         auto &b = osc[1];
+        output.prepare(c.stage, c.drive, dt);
         for (int j = 1; j <= 8; ++j) {
+            float taps[lanes];
             const double offset = previousPhase + (c.phase - previousPhase) * (j * .125);
             if constexpr (Dual) {
                 // Simultaneous update: both sides use the previous sub-step.
@@ -104,8 +110,8 @@ template <bool Dual> struct Voice {
                 last[0] = Hertz::transfer(float(a.phase), wave(c, 0, j), .5f, character, a.stage);
                 last[1] =
                     Hertz::transfer(float(wrap(b.phase + offset)), wave(c, 1, j), .5f, character, b.stage);
-                filter[0].push(last[0]);
-                filter[1].push(last[1]);
+                taps[0] = last[0];
+                taps[1] = last[1];
             } else {
                 double old = a.phase;
                 a.advance(fa * dt * .125);
@@ -113,10 +119,13 @@ template <bool Dual> struct Voice {
                     low = !low;
                 const float p = float(wrap(a.phase + offset));
                 for (int w = 0; w < 4; ++w)
-                    filter[w].push(Hertz::transfer(p, w, c.width, character, stages[w]));
-                filter[5].push(Hertz::transfer(p, wave(c, 0, j), c.width, character, stages[4]));
-                filter[4].push(low ? 1.f : -1.f);
+                    taps[w] = Hertz::transfer(p, w, c.width, character, stages[w]);
+                taps[5] = Hertz::transfer(p, wave(c, 0, j), c.width, character, stages[4]);
+                taps[4] = low ? 1.f : -1.f;
             }
+            output.process(taps);
+            for (int i = 0; i < lanes; ++i)
+                filter[i].push(taps[i]);
         }
         previousPhase = c.phase;
         previousWave[0] = c.morph[0];

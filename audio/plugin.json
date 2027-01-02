@@ -406,6 +406,56 @@
         "Polyphonic"
       ],
       "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Fourier",
+      "name": "FOURIER",
+      "description": "Selective wave analyzer with quadrature detection, sweep and feedback",
+      "tags": [
+        "Filter",
+        "Analyzer"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Madsen",
+      "name": "MADSEN",
+      "description": "Triggered stereo event recorder with pre-trigger memory and variable playback",
+      "tags": [
+        "Sampler",
+        "Recording"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Schmitt",
+      "name": "SCHMITT",
+      "description": "Precision pulse pairs and bursts with adjustable edges and ringing",
+      "tags": [
+        "Clock generator",
+        "Function generator"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Faraday",
+      "name": "FARADAY",
+      "description": "Three windings on a common magnetic core with flux measurement",
+      "tags": [
+        "Effect",
+        "Waveshaper"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Kelvin",
+      "name": "KELVIN",
+      "description": "Motor-driven RC null bridge with differential output and servo CV",
+      "tags": [
+        "Utility",
+        "Effect"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
     }
   ],
   "pluginUrl": "https://github.com/rewired/signal-cult-rack/tree/main/audio",

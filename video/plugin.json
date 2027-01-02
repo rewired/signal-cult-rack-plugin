@@ -695,6 +695,16 @@
         "Utility"
       ],
       "manualUrl": "https://docs.signal-cult.works/video/"
+    },
+    {
+      "slug": "Marey",
+      "name": "MAREY",
+      "description": "Four moving pens, optical CV playback and video graph outputs",
+      "tags": [
+        "Visual",
+        "Utility"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/video/"
     }
   ]
 }

@@ -63,7 +63,8 @@ struct Lissajous : lab::Instrument<StyledModule,LissajousSpec> {
         }
     }
 };
-struct LissajousState : VectorState {
+struct LabTraceState : VectorState {
+    virtual scv::Scene makeScene()=0;
     static constexpr int outputCount=6;
     VectorRenderState raster;
     Frame snapshot;
@@ -79,37 +80,9 @@ struct LissajousState : VectorState {
     }
     Frame evaluateVector(const RenderContext &context,int output,const scv::Scene*) override {
         if (output<2 || output>4) return {};
-        auto &m=*static_cast<Lissajous*>(module);
         // Freeze one geometry per graph time for all three video outlets.
         if (stamp!=context.time || !snapshot.scene) {
-            scv::Topology topology;
-            std::vector<scv::Style> styles;
-            std::array<scv::Geometry,12> bands;
-            scv::Vec previous{};
-            int last=-1;
-            m.visit([&](float x,float y,float z,int) {
-                int band=int(z*12+.5f)-1;
-                if (band>=0) {
-                    auto &paths=bands[band].paths;
-                    if (band!=last)
-                        paths.push_back({last<0 ? scv::Vec{x,y} : previous,{},false});
-                    paths.back().segments.push_back({scv::Segment::Type::Line,{x,y}});
-                }
-                last=band;
-                previous={x,y};
-            });
-            float width=.003f+.024f*(1-m.focus.load());
-            for (int i=0;i<12;++i) {
-                if (bands[i].paths.empty()) continue;
-                scv::Style style;
-                style.hasFill=false;
-                style.stroke={.24f,1.f,.48f,(i+1)/12.f};
-                style.strokeWidth=width;
-                styles.push_back(style);
-                topology.rows.push_back({scv::Id(i+1),topology.library.size()});
-                topology.library.push_back(std::move(bands[i]));
-            }
-            snapshot=result(scv::Scene(std::move(topology),0,std::move(styles)));
+            snapshot=result(makeScene());
             snapshot.version=contentVersion();
             stamp=context.time;
         }
@@ -120,21 +93,58 @@ struct LissajousState : VectorState {
         auto &target=targets[output-3];
         if (!raster.ensurePrograms() || !raster.renderWorkSurface(*snapshot.scene,size,1,1,1,1)
             || !raster.resolveSurface(target,size,output==4))
-            return {{},"Lissajous raster unavailable"};
+            return {{},"Trace raster unavailable"};
         return {target.texture,nullptr,contentVersion()};
+    }
+};
+template<class M> void addTracePorts(rack::app::ModuleWidget &w,M *m) {
+    for (int i=0;i<6;++i) {
+        if (i>=2 && i<=4) {
+            auto *port=createOutputCentered<VideoPort>(lab::labOutput(i),m,i);
+            port->kind=i==2?VideoKind::Vector:i==3?VideoKind::Image:VideoKind::Mask;
+            w.addOutput(port);
+        } else w.addOutput(createOutputCentered<sc::ui::OutputPort>(lab::labOutput(i),m,i));
+    }
+
+}
+struct LissajousState : LabTraceState {
+    scv::Scene makeScene() override {
+        auto &m=*static_cast<Lissajous*>(module);
+        scv::Topology topology;
+        std::vector<scv::Style> styles;
+        std::array<scv::Geometry,12> bands;
+        scv::Vec previous{};
+        int last=-1;
+        m.visit([&](float x,float y,float z,int) {
+            int band=int(z*12+.5f)-1;
+            if (band>=0) {
+                auto &paths=bands[band].paths;
+                if (band!=last)
+                    paths.push_back({last<0 ? scv::Vec{x,y} : previous,{},false});
+                paths.back().segments.push_back({scv::Segment::Type::Line,{x,y}});
+            }
+            last=band;
+            previous={x,y};
+        });
+        float width=.003f+.024f*(1-m.focus.load());
+        for (int i=0;i<12;++i) {
+            if (bands[i].paths.empty()) continue;
+            scv::Style style;
+            style.hasFill=false;
+            style.stroke={.24f,1.f,.48f,(i+1)/12.f};
+            style.strokeWidth=width;
+            styles.push_back(style);
+            topology.rows.push_back({scv::Id(i+1),topology.library.size()});
+            topology.library.push_back(std::move(bands[i]));
+        }
+        return scv::Scene(std::move(topology),0,std::move(styles));
     }
 };
 struct LissajousPanel : EvaluationPanel<VideoNode,LissajousState> {
     explicit LissajousPanel(Lissajous *m) : EvaluationPanel(m,24,"Lissajous",nullptr,6) {
         if (brand) brand->parent->visible=false;
         auto *screen=lab::instrumentPanel<LissajousSpec>(*this,m,pluginInstance);
-        for (int i=0;i<6;++i) {
-            if (i>=2 && i<=4) {
-                auto *port=createOutputCentered<VideoPort>(lab::labOutput(i),m,i);
-                port->kind=i==2?VideoKind::Vector:i==3?VideoKind::Image:VideoKind::Mask;
-                addOutput(port);
-            } else addOutput(createOutputCentered<sc::ui::OutputPort>(lab::labOutput(i),m,i));
-        }
+        addTracePorts(*this,m);
         auto &draw=m?screen->emission:screen->plot;
         draw=[m](NVGcontext *vg,Vec size) {
             nvgTranslate(vg,size.x/2,size.y/2);

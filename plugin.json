@@ -415,6 +415,56 @@
       "manualUrl": "https://docs.signal-cult.works/audio/"
     },
     {
+      "slug": "Fourier",
+      "name": "FOURIER",
+      "description": "Selective wave analyzer with quadrature detection, sweep and feedback",
+      "tags": [
+        "Filter",
+        "Analyzer"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Madsen",
+      "name": "MADSEN",
+      "description": "Triggered stereo event recorder with pre-trigger memory and variable playback",
+      "tags": [
+        "Sampler",
+        "Recording"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Schmitt",
+      "name": "SCHMITT",
+      "description": "Precision pulse pairs and bursts with adjustable edges and ringing",
+      "tags": [
+        "Clock generator",
+        "Function generator"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Faraday",
+      "name": "FARADAY",
+      "description": "Three windings on a common magnetic core with flux measurement",
+      "tags": [
+        "Effect",
+        "Waveshaper"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Kelvin",
+      "name": "KELVIN",
+      "description": "Motor-driven RC null bridge with differential output and servo CV",
+      "tags": [
+        "Utility",
+        "Effect"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
       "slug": "Dust",
       "name": "Dust",
       "description": "Triggered or free-running stereo microsound voice",
@@ -1179,6 +1229,16 @@
       "slug": "Lissajous",
       "name": "LISSAJOUS",
       "description": "XY phosphor scope with vector scene, image and mask outputs",
+      "tags": [
+        "Visual",
+        "Utility"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/video/"
+    },
+    {
+      "slug": "Marey",
+      "name": "MAREY",
+      "description": "Four moving pens, optical CV playback and video graph outputs",
       "tags": [
         "Visual",
         "Utility"

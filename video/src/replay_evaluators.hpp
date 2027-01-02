@@ -52,6 +52,8 @@ std::unique_ptr<VideoEvaluator> makeModuleEvaluator(StyledModule* module) {
 		return std::make_unique<ModuleEvaluator<DistanceTransformState>>(m);
 	if (auto* m = dynamic_cast<Pixelate*>(module))
 		return std::make_unique<ModuleEvaluator<PixelateState>>(m);
+	if (auto* m = dynamic_cast<Marey*>(module))
+		return std::make_unique<ModuleEvaluator<MareyState>>(m);
 	if (auto* m = dynamic_cast<Lissajous*>(module))
 		return std::make_unique<ModuleEvaluator<LissajousState>>(m);
 	if (auto* m = dynamic_cast<AnalogScope*>(module))

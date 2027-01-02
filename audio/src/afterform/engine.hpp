@@ -20,7 +20,7 @@ struct Recorder {
     std::array<float, limit> samples{};
     Wave wave{};
     int length = -1, edges = 0, period = 0;
-    bool armed = false, valid = false, overflow = false;
+    bool dirty = false, armed = false, valid = false, overflow = false;
     void restart() {
         length = -1;
         edges = 0;
@@ -44,7 +44,7 @@ struct Recorder {
                     }
                     for (auto& x : wave)
                         x -= mean / N;
-                    valid = true;
+                    dirty = valid = true;
                     period = length;
                     armed = false;
                     overflow = false;

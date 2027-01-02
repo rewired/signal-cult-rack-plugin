@@ -150,6 +150,8 @@ test-afterform:
 	@mkdir -p build
 	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/afterform.cpp -o build/check-afterform
 	./build/check-afterform
+	$(CXX) $(RACK_TEST_FLAGS) -std=c++17 -Wall -Wextra -Werror tests/afterform_playback.cpp -L"$(RACK_RUNTIME)" -L$(RACK_DIR) -lRack -pthread -o build/check-afterform-playback
+	$(RACK_TEST_ENV) ./build/check-afterform-playback
 
 .PHONY: test-revenant
 test-revenant:

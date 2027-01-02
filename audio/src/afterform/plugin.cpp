@@ -3,6 +3,7 @@
 #include <sc/passive_display.hpp>
 #include <sc/transport.hpp>
 #include "engine.hpp"
+#include "playback.hpp"
 namespace afterform {
 using namespace rack;
 enum Control {
@@ -39,6 +40,16 @@ constexpr const char* models[] = {"ORIGINAL", "TAPE", "IRON", "WDF", "WDF + ADAA
 struct Afterform : sc::ui::CvBankModule {
     Recorder rec[2];
     String body;
+    Playback::Plans plans;
+    Playback playback[3];
+    float phaseOffset = 0, phaseSlope = 0;
+    bool initialPhase = true;
+    void invalidatePlayback() {
+        for (auto& reader : playback)
+            reader.valid = false;
+        initialPhase = true;
+        countdown = 0;
+    }
     sc::SchmittGate sync[2], take, hold, reset;
     bool external[2]{}, connected[2]{}, oldCap = false, oldStrike = false;
     float phase[16]{}, sub[16]{}, v[Count]{}, kick = 0, energy = 0, lastInput = 0;
@@ -123,6 +134,7 @@ struct Afterform : sc::ui::CvBankModule {
             r.period = 0;
         }
         body = {};
+        invalidatePlayback();
         countdown = screen = 0;
         energy = kick = lastInput = 0;
         for (auto& g : sync)
@@ -168,6 +180,7 @@ struct Afterform : sc::ui::CvBankModule {
             }
         }
         body.prior = body.shape;
+        invalidatePlayback();
     }
     void process(const ProcessArgs& args) override {
         auto volts = [&](int i) { return clean(inputs[i].getVoltage()); };
@@ -221,6 +234,23 @@ struct Afterform : sc::ui::CvBankModule {
                 energy = std::max(energy * .98f, std::abs(kick) * v[Impact]);
             } else
                 body.prior = body.shape;
+            if (initialPhase)
+                phaseOffset = v[Phase];
+            initialPhase = false;
+            phaseSlope = (v[Phase] - phaseOffset) / frames;
+            for (int i = 0; i < 3; i++) {
+                auto& reader = playback[i];
+                if (!outputs[i == 2 ? Main : A + i].isConnected()) {
+                    reader.valid = false;
+                    continue;
+                }
+                if (i == 2)
+                    reader.update(plans, body.shape, !stop);
+                else {
+                    reader.update(plans, rec[i].wave, rec[i].dirty);
+                    rec[i].dirty = false;
+                }
+            }
             kick = 0;
             if (--screen <= 0) {
                 screen = 10;
@@ -238,6 +268,7 @@ struct Afterform : sc::ui::CvBankModule {
             }
         }
         float t = 1.f - float(--countdown) / frames;
+        phaseOffset = countdown ? phaseOffset + phaseSlope : v[Phase];
         int voices = std::max(1, inputs[Oct].getChannels());
         for (int i : {Main, Sub, Eoc, A, B})
             outputs[i].setChannels(voices);
@@ -250,10 +281,12 @@ struct Afterform : sc::ui::CvBankModule {
                 phase[c] = sub[c] = 0;
                 pulse[c].reset();
             }
-            float p = phase[c] + v[Phase];
-            outputs[Main].setVoltage(5 * lerp(read(body.prior, p), read(body.shape, p), t), c);
-            outputs[A].setVoltage(5 * read(rec[0].wave, p), c);
-            outputs[B].setVoltage(5 * read(rec[1].wave, p), c);
+            float p = phase[c] + phaseOffset;
+            p -= std::floor(p);
+            Playback::Band band(step + phaseSlope);
+            for (int i = 0; i < 3; i++)
+                if (playback[i].valid)
+                    outputs[i == 2 ? Main : A + i].setVoltage(5 * playback[i].read(band, p, t), c);
             outputs[Sub].setVoltage(5 * std::sin(sc::kFullRotation * sub[c]), c);
             phase[c] += step;
             sub[c] += step * .5f;

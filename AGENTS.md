@@ -12,6 +12,15 @@ Author documentation in English first. Build and verify manuals locally with too
 
 Use context-specific Stoermelder GLUE labels in patches, generators, demos, tutorials and connected visual manual overviews. Label the actual role or configured result, such as `Circle` for a Shape set to Circle, `Kick decay` for the kick envelope, or `Cyan fill` for its Vector Render. Avoid labels that simply repeat the printed module name. Preserve the actual module name in reference documentation and control descriptions. On Signal Cult panels, place and size the GLUE label so the native module title and signet remain fully visible. Check the rendered bounds on narrow panels and in both themes.
 
+## Reuse analog audio DSP
+
+For new or revised analog audio stages, first review the [shared Audio DSP library](audio/src/shared/dsp/) introduced in [81dd397](https://github.com/rewired/signal-cult-rack-plugin/commit/81dd3975fb3f232d54c2a0865a0c6e750b581a8b). Use the current implementations wherever they fit the intended circuit, sound and real-time CPU budget.
+
+- For transformer saturation and hysteresis, start with [TransformerCore and MagneticMemory](audio/src/shared/dsp/magnetic.hpp). For tape magnetization, use the [shared tape cell](audio/src/shared/dsp/tape_cell.hpp).
+- For circuit networks and diode clipping, review the [wave digital filter components and Clipper](audio/src/shared/dsp/wdf.hpp). Evaluate antiderivative antialiasing (ADAA) where aliasing matters, accounting for its delay and high-frequency response in the actual signal path.
+
+Extend reusable behavior in the shared library instead of copying it into a module. Keep circuit-specific tuning local. If a different approach is needed, briefly explain why in the change description. When changing a shared model, run the [comparison bench](audio/tests/WDF.md) and affected module tests. Compare level-matched sound, aliasing where relevant, and CPU cost before changing existing defaults.
+
 ## Combined release workflow
 
 Run publication commands only in the release repository rewired/signal-cult-rack. Follow [the release guide](https://github.com/rewired/signal-cult-rack/blob/main/tools/RELEASE.md) for every combined release. Use `python tools/release.py prepare VERSION` for the reviewed main commit, `status` for progress and `resume` after interruptions. Verify all four Rack jobs, package checks, license checks and local QA on the exact candidate SHA. Only Link desktop may reuse a complete successful four-platform build from a main ancestor with identical build inputs and verified artifact digests. Record both commits and recheck provenance before publishing. Use `python tools/release_ci.py` for CI alone. Automatically retry only confirmed GitHub-hosted runner allocation failures, up to three retries.

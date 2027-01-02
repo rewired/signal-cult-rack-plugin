@@ -101,6 +101,14 @@ test-tension:
 	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror -fno-finite-math-only tests/tension.cpp -o build/check-tension
 	./build/check-tension
 
+.PHONY: test-wdf
+test-wdf:
+	@mkdir -p build
+	$(CXX) $(RACK_TEST_FLAGS) -std=gnu++20 -fno-char8_t tests/wdf.cpp -o build/check-wdf
+	./build/check-wdf
+	$(CXX) $(RACK_TEST_FLAGS) -std=c++17 tests/tape_rack.cpp -L"$(RACK_RUNTIME)" -L$(RACK_DIR) -lRack -pthread -o build/check-tape-rack
+	$(RACK_TEST_ENV) ./build/check-tape-rack
+
 .PHONY: test-tape
 test-tape:
 	@mkdir -p build
@@ -192,4 +200,4 @@ test-drums:
 	$(CXX) -std=c++17 -O3 -Wall -Wextra -Werror tests/drums.cpp -o build/check-drums
 	./build/check-drums
 
-test-native: test-drums test-analog test-ambience-rack test-rotor test-hot-cathode test-tubes test-tube-distortion test-nixie test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-strangepact test-strangepact-rack
+test-native: test-wdf test-drums test-analog test-ambience-rack test-rotor test-hot-cathode test-tubes test-tube-distortion test-nixie test-revenant test-score test-drift test-filtercult test-overchoir test-ampcone test-tape test-tension test-strangepact test-strangepact-rack

@@ -1,5 +1,6 @@
 #pragma once
 #include "triode.hpp"
+#include "../shared/dsp/magnetic.hpp"
 #include "pentodes.hpp"
 #include "beams.hpp"
 #include "direct.hpp"
@@ -26,6 +27,7 @@ struct Options {
     int type = 0;
     bool push = false, cathode = true;
     double sag = 1, reserve = 1, screen = 1, tap = 0, core = 1;
+    bool hysteresis = false;
     Rating rating() const { return (push ? pair : single)[type >= 0 && type < Types ? type : Direct]; }
 };
 using Flow = std::array<double,2>;
@@ -59,6 +61,7 @@ struct Stage {
     struct Settings { double supply, bias, load; };
     struct Sample { double audio; OperatingPoint tube; };
     Options opt;
+    sc::dsp::TransformerCore iron;
     Rails rails;
     double charge[2]{}, shift=0, flux=0, last=0, idle=0, idleScreen=0, screenCurrent=0;
     bool ready = false;
@@ -108,6 +111,9 @@ struct Stage {
         double ac=flux-center;
         double q=ac*r.load/r.plate*opt.core;
         double magnet=flux+ac*q*q*2;
+        // Update once per oversample, outside the secant iterations.
+        if (opt.hysteresis)
+            magnet += iron.loss(ac*r.load/r.plate, rate)*r.plate/r.load;
         Flow left{},right{};
         auto residual=[&](double v) {
             left=read(b-v,g,s-tap*v);

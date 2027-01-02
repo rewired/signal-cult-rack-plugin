@@ -109,6 +109,7 @@ int main() {
                 printf("Type %d PP %d %.2f%% core %.3f Vrms\n",t,pair,elapsed*100,std::sqrt(power/48000));
                 assert(power>1000 && power<48e5);
             }
+            m.params[Core].setValue(3);
             for (float sr : {96000.f, 192000.f}) {
                 m.onSampleRateChange({sr, 1.f / sr});
                 m.params[Stereo].setValue(2);
@@ -119,6 +120,7 @@ int main() {
                     m.params[Monitor].setValue((n / 256) % 4);
                     m.inputs[m.Left].setVoltage(4.f * std::sin(.1 * n));
                     m.process({sr, 1.f / sr, n});
+                    assert(m.channels[0].power.opt.hysteresis);
                     assert(m.channels[0].power.rails.b == m.channels[1].power.rails.b);
                     assert(m.channels[0].power.shift == m.channels[1].power.shift);
                     assert(m.monitor == (t == 6 && n >= 768 ? 0 : n / 256));
@@ -126,6 +128,7 @@ int main() {
                 }
             }
             m.onSampleRateChange({48000, 1.f / 48000});
+            m.params[Core].setValue(1);
             for(int i=0; i<16384; ++i) {
                 m.params[Stereo].setValue((i/3000)%3);
                 m.params[Wiring].setValue((i/1300)%3);

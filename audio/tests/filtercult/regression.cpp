@@ -73,6 +73,23 @@ void extendedControls() {
 }
 
 void classic() {
+    {
+        Rig rig;
+        rig.set(TYPE,kClassicDiode);
+        rig.set(DRIVE,.85f);
+        rig.cable(RIGHT,0);
+        CHECK(rig.d.diodeInput()==0);
+        for(int variant:{1,2,0}){
+            rig.set(DIODE_INPUT,variant);
+            for(int i=0;i<2048;i++){
+                rig.cable(LEFT,5*std::sin(.1*i));
+                CHECK(std::isfinite(rig.step()));
+                CHECK(rig.d.outputs[1].getVoltage()==0);
+            }
+            CHECK(rig.d.channels[0].clipMix==double(variant!=0));
+            CHECK(rig.d.channels[0].aaMix==double(variant==2));
+        }
+    }
     Rig rig;
     auto& d = rig.d;
     for (int sr : {44100, 48000, 88200, 96000, 192000}) {

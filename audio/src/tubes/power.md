@@ -76,8 +76,10 @@ secant solve balances the primary against the instantaneous currents. PP
 uses Raa/4 and opposite grid drives. The screen tap contributes its share
 of winding current. Plate excursion is limited to ± the available rail.
 A 16 Hz nominal magnetising branch integrates winding voltage with an
-optional cubic saturation term. This is a simplified transformer without
-hysteresis, winding parasitics or a speaker impedance model.
+optional cubic saturation term. The default has no hysteresis. The optional
+Dynamic hysteresis core adds two rate-dependent branches around the rated
+DC point. See the [comparison bench](../../tests/WDF.md) for parameters
+and limitations. All modes omit winding parasitics and speaker impedance.
 
 The 10 kΩ driver, 22 nF coupling, 220 kΩ grid return, positive-grid diode,
 220 µF cathode bypass, supply resistances and core curvature are engineering

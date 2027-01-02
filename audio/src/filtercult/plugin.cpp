@@ -226,6 +226,7 @@ struct FilterRite : sc::ModuleBase {
             configInput(i,i==CUT?"Cutoff (1 V/oct)":std::string(titles[i])+" CV");
             for(auto& voice:view)voice.values[i]=defaults[i];
         }
+        configSwitch(DIODE_INPUT,0,2,0,"LPDL Classic input",{"Original","WDF","WDF + ADAA"})->randomizeEnabled=false;
         configSwitch(COLOR,0,5,0,"Accent",{colors,colors+6})->randomizeEnabled=false;
         configInput(LEFT,"Left / mono"); configInput(RIGHT,"Right");
         configInput(GATE,"Gate / pluck / freeze");
@@ -284,6 +285,9 @@ struct FilterRite : sc::ModuleBase {
     }
     static inline int fastRoundPos(float x){
         return int(x+.5f);
+    }
+    int diodeInput() {
+        return fastRoundPos(safeClamp(params[DIODE_INPUT].getValue(),0.f,2.f));
     }
     static Setting setting(const float* v,bool gate,const Tuning& tuning,CutoffCache* cache=nullptr) {
         Setting s;
@@ -395,6 +399,7 @@ struct FilterRite : sc::ModuleBase {
             const bool rising=updateGate(ch,patched,pitched);
             bool gate=!patched||gates[ch].isHigh();
             auto s=setting(v,gate,tuning,&cutCache[ch]);
+            s.diodeInput=diodeInput();
             s.patched=patched;s.c=aux[2];s.d=aux[3];
             auto& tail=tails[ch];
             bool previous=tail.second;

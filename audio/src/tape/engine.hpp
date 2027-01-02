@@ -1,4 +1,5 @@
 #pragma once
+#include "../shared/dsp/magnetic.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -29,7 +30,7 @@ inline float unit(float x) { return std::isfinite(x) ? std::clamp(x, 0.f, 1.f) :
 inline float clean(float x) { return std::isfinite(x) ? std::clamp(x, -4.f, 4.f) : 0.f; }
 
 struct Model {
-    bool magnetic = true, heads = true, motor = true;
+    bool magnetic = true, heads = true, motor = true, dynamic = false;
 };
 
 // Reversible magnetization plus a pinned component relaxing with field
@@ -51,6 +52,18 @@ struct Domains {
 
 struct Magnet {
     Domains domains;
+    sc::dsp::MagneticMemory memory;
+    float blend = 0;
+    float magnetize(float x, float response) {
+        float base = domains.advance(x);
+        if (blend == 0) {
+            memory = {};
+            return base;
+        }
+        // Keep the established reversible response and add a slow pinned population.
+        float lag = float(memory.advance(domains.equilibrium, .055, response));
+        return base + blend * .25f * (lag - domains.equilibrium);
+    }
     // Polyphase 15-tap half-band interpolation and decimation at 2x.
     // The symmetric odd taps have a combined DC gain of one half.
     float history[8]{}, mid[8]{}, even[5]{}, dc = 0;
@@ -58,16 +71,19 @@ struct Magnet {
         return .30609410f * (x[3] + x[4]) - .06866900f * (x[2] + x[5]) + .01624009f * (x[1] + x[6]) -
                .00366518f * (x[0] + x[7]);
     }
-    float write(float x, float dcRate) {
+    float write(float x, float dcRate, bool dynamic = false, float rate = 48000) {
+        float slew = 200.f / rate;
+        blend += std::clamp(float(dynamic) - blend, -slew, slew);
+        float response = blend > 0 ? float(sc::dsp::MagneticMemory::response(2 * rate, .000032)) : 0;
         for (int i = 7; i > 0; --i) {
             history[i] = history[i - 1];
             mid[i] = mid[i - 1];
         }
         history[0] = x;
-        mid[0] = domains.advance(2 * side(history));
+        mid[0] = magnetize(2 * side(history), response);
         for (int i = 4; i > 0; --i)
             even[i] = even[i - 1];
-        even[0] = domains.advance(history[3]);
+        even[0] = magnetize(history[3], response);
         // Both branches must be centered at n-7 (3.5 + 3.5 samples).
         float y = .5f * even[4] + side(mid);
         dc += dcRate * (y - dc);
@@ -130,7 +146,7 @@ struct Replay {
 struct RecordStage {
     Magnet magL, magR;
     Stereo filtered{};
-    Stereo write(Stereo source, const Controls &c, float sr, float recordBlend) {
+    Stereo write(Stereo source, const Controls &c, float sr, float recordBlend, bool dynamic = false) {
         float tone = 1 - c[Wear];
         float alpha = 1 - std::exp(-6.2831853f * (500 + 18500 * tone * tone) / sr);
         filtered = filtered * (1 - alpha) + source * alpha;
@@ -139,7 +155,7 @@ struct RecordStage {
         Stereo next{};
         if (recordBlend > 0) {
             float dcRate = 50.26548f / sr;
-            next = Stereo{magL.write(field.l, dcRate), magR.write(field.r, dcRate)} * recordBlend;
+            next = Stereo{magL.write(field.l, dcRate, dynamic, sr), magR.write(field.r, dcRate, dynamic, sr)} * recordBlend;
         } else {
             magL = {};
             magR = {};
@@ -435,7 +451,7 @@ class Deck {
                 source = source + echo;
             if (t.dub)
                 source = source + loop * .97f;
-            Stereo next = recorder.write(source, c, sr, recordBlend);
+            Stereo next = recorder.write(source, c, sr, recordBlend, model.dynamic);
             // Cross each integer location once, including at fractional speeds.
             // Backfill the traversed interval without repeatedly overdubbing a cell.
             if (!writing || lastStep * step <= 0) {

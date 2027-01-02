@@ -283,22 +283,22 @@ struct FilterWidget:ModuleWidget {
         if(!m)return;
         int64_t modId=m->id;
         menu->addChild(new MenuSeparator);
-        for(int id:{int(TYPE),COLOR}){
+        for(int id:{int(TYPE),COLOR,DIODE_INPUT}){
             auto q=static_cast<engine::SwitchQuantity*>(m->getParamQuantity(id));
             menu->addChild(createIndexSubmenuItem(q->name,q->labels,
                 [modId,id](){
-                    auto* mod=APP->engine->getModule(modId);
+                    auto* mod=sc::findModule<FilterRite>(modId);
                     return mod?size_t(mod->getParamQuantity(id)->getValue()):0;
                 },
                 [modId,id](size_t i){
-                    auto* mod=dynamic_cast<FilterRite*>(APP->engine->getModule(modId));
+                    auto* mod=sc::findModule<FilterRite>(modId);
                     if(!mod)return;
                     if(id==TYPE){selectFilter(mod,int(i));return;}
                     auto* pq=mod->getParamQuantity(id);
                     float before=pq->getValue();
                     if(before==float(i))return;
                     auto* h=new history::ParamChange;
-                    h->name="change accent color";
+                    h->name="change "+pq->name;
                     h->moduleId=modId;h->paramId=id;
                     h->oldValue=before;h->newValue=float(i);
                     pq->setValue(float(i));

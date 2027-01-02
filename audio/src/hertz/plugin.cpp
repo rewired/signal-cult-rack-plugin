@@ -224,10 +224,18 @@ template <bool D> Vec inputPosition(int i) {
             return {39.f, 328.f};
         return {23.f + 32 * (i % 2), 76.f + 42 * rows[i]};
     }
-    return {26.5f, 73.f + 32.5f * i};
+    // Indexed by permanent port ID, independent of the physical row order.
+    static const Vec positions[] = {
+        {23, 85},  {55, 85},  // V/OCT, FINE
+        {23, 204}, {55, 204}, // FM, PM
+        {55, 260}, {55, 141}, // PWM, SYNC
+        {23, 260}, {23, 141}, // SHAPE, RANGE
+        {39, 324},            // DRIVE
+    };
+    return positions[i];
 }
-template <bool D> Vec bankPosition(int i) {
-    return {(D ? 102.f : 87.f) + (i % 4) * (D ? 59.f : 64.f), i < 4 ? 239.f : 310.f};
+inline Vec bankPosition(int i) {
+    return {102.f + (i % 4) * 59.f, i < 4 ? 239.f : 310.f};
 }
 template <bool D> struct Face : widget::TransparentWidget {
     std::shared_ptr<window::Font> font;
@@ -251,7 +259,7 @@ template <bool D> struct Face : widget::TransparentWidget {
         auto pal = sc::surfacePalette();
         for (int i = 0; i < Oscillator<D>::ins; ++i)
             label(vg, inputPosition<D>(i).x, inputPosition<D>(i).y - 16, Oscillator<D>::inputName(i),
-                  D ? 6.6f : 7.2f, ink, .05f);
+                  6.6f, ink, .05f);
         for (int i = 0; i < 6; ++i)
             label(vg, 333.5f, 63 + 48 * i, Oscillator<D>::outputName(i), 8, pal.outputInk);
         static const char *const namesRange[] = {"LFO mHz", "LOW", "MID", "HIGH", "FULL"};
@@ -269,20 +277,20 @@ template <bool D> struct Face : widget::TransparentWidget {
                 label(vg, x, 199, "FINE", 7.5f, ink);
                 label(vg, x + 39, 199, "SHAPE", 7.5f, ink);
             } else {
-                dial(vg, 133, 127, 74, legends(band));
-                ticks(vg, 259, 84, 23, 20, sub);
-                ticks(vg, 259, 163, 23, fullRange, sub);
-                label(vg, 259, 114, "FINE", 9, ink);
-                label(vg, 259, 131, "RANGE", 8, ink);
-                label(vg, 259, 193, namesRange[band], 9, ink);
+                dial(vg, 156, 127, 74, legends(band));
+                ticks(vg, 271, 84, 23, 20, sub);
+                ticks(vg, 271, 163, 23, fullRange, sub);
+                label(vg, 271, 114, "FINE", 9, ink);
+                label(vg, 271, 131, "RANGE", 8, ink);
+                label(vg, 271, 193, namesRange[band], 9, ink);
             }
         }
-        line(vg, D ? 76 : 56, 208, 304, 208, .65f, pal.divider);
+        line(vg, 76, 208, 304, 208, .65f, pal.divider);
         static const char *const stages[] = {"DIRECT", "DIODE", "IRON", "HYBRID"};
         const char *names[] = {"TZ FM", "SHAPE", "PULSE", "DRIVE", "PHASE", "DRIFT", "SUB"};
         const char *pair[] = {"A > B", "PULL", "B > A", "DRIVE", "PHASE", "DRIFT", "BLEND"};
         for (int i = 0; i < 8; ++i) {
-            Vec p = bankPosition<D>(i);
+            Vec p = bankPosition(i);
             ticks(vg, p.x, p.y, 22, i == 7 ? 3 : 20, sub);
             label(vg, p.x, p.y + 31, i == 7 ? stages[bands >> 6] : (D ? pair[i] : names[i]), 8, ink, .45f);
         }
@@ -303,7 +311,16 @@ template <bool D> struct Panel : PanelBase {
             D ? "LABORATORY    /    COUPLED OSCILLATORS" : "LABORATORY    /    PRECISION OSCILLATOR");
         header->box.size = box.size;
         addChild(header);
-        chrome->addChild(new SectionCard({8, 50}, {D ? 62.f : 37.f, 297}, SectionCard::Kind::Input));
+        auto inputCard = [chrome](float y, float height) {
+            chrome->addChild(new SectionCard({8, y}, {62, height}, SectionCard::Kind::Input));
+        };
+        if constexpr (D) {
+            inputCard(50, 297);
+        } else {
+            inputCard(50, 112);
+            inputCard(169, 112);
+            inputCard(288, 59);
+        }
         chrome->addChild(new SectionCard({315, 50}, {37, 297}, SectionCard::Kind::Output));
         auto *face = new Face<D>(m);
         face->box.size = box.size;
@@ -313,7 +330,7 @@ template <bool D> struct Panel : PanelBase {
         for (int j = 0; j < 6; ++j)
             addOutput(createOutputCentered<OutputPort>({333.5f, 79.f + 48 * j}, m, j));
         for (int j = 0; j < (D ? 2 : 1); ++j) {
-            float x = D ? 130 + 118 * j : 133, y = D ? 101 : 127, r = D ? 52 : 74;
+            float x = D ? 130 + 118 * j : 156, y = D ? 101 : 127, r = D ? 52 : 74;
             auto *pointer = new Needle;
             pointer->box.pos = {x - r, y - r};
             pointer->box.size = {2 * r, 2 * r};
@@ -362,17 +379,17 @@ template <bool D> struct Panel : PanelBase {
                 knob(m, 8 + j, {x, 177}, 30);
                 knob(m, M::shapeA + j, {x + 39, 177}, 30);
             } else {
-                knob(m, 1, {259, 84}, 42);
-                knob(m, M::range, {259, 163}, 42);
+                knob(m, 1, {271, 84}, 42);
+                knob(m, M::range, {271, 163}, 42);
             }
         }
         if constexpr (D) {
             addChild(createLightCentered<LargeLight<YellowLight>>({189, 101}, m, 0));
         }
         for (int j = 0; j < 6; ++j)
-            knob(m, 2 + j, bankPosition<D>(j < 3 ? j : j + 1), 38);
-        knob(m, M::drive, bankPosition<D>(3), 38);
-        addEncoder<SteppedBaseCenterKnob>(*this, bankPosition<D>(7), m, M::stage, 38);
+            knob(m, 2 + j, bankPosition(j < 3 ? j : j + 1), 38);
+        knob(m, M::drive, bankPosition(3), 38);
+        addEncoder<SteppedBaseCenterKnob>(*this, bankPosition(7), m, M::stage, 38);
     }
     void knob(M *m, int i, Vec pos, int size) {
         int jack = M::port(i);

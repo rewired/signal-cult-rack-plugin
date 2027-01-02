@@ -298,7 +298,7 @@ struct Panel : sc::ui::CvBankPanel {
         display->box = {{334, 49}, {216, 242}};
         display->plot = [this](NVGcontext* vg, math::Vec) { render(vg, true); };
         addChild(display);
-        constexpr int inputRows[] = {8, 7, 6, 5, 1, 0, 2, 4, 3};
+        constexpr int inputRows[] = {1, 2, 3, 4, 6, 5, 7, 0, 8};
         constexpr const char* inText[] = {"IN A", "SYNC A", "IN B",   "SYNC B", "CAP",
                                           "FRZ",  "EXCITE", "1V/OCT", "RST"};
         constexpr int outRows[] = {8, 7, 0, 1, 4, 5};

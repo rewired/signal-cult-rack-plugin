@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 namespace hertz {
@@ -25,7 +26,28 @@ struct Filter {
     }
 };
 constexpr float centers[] = {.22f, 13.75f, 220.f, 3520.f};
-inline int rangeIndex(float base, float volts) { return std::clamp(int(std::round(base + volts)), 0, 3); }
+// Preserve the four original range IDs and the saved -24..24 tune coordinate.
+constexpr int fullRange = 4;
+constexpr double fullOctaves = 20.931568569324174; // log2(20000 / 0.01)
+inline int rangeIndex(float base, float volts) {
+    return std::clamp(int(std::round(base + volts)), 0, fullRange);
+}
+inline double tuneHz(int band, double tune, double octaves = 0.) {
+    if (band == fullRange)
+        return .01 * std::exp2((tune + 24.) * (fullOctaves / 48.) + octaves);
+    return centers[band] * std::exp2(tune / 12. + octaves);
+}
+inline float tunePosition(int band, double hz) {
+    return float(band == fullRange ? std::log2(hz / .01) * (48. / fullOctaves) - 24.
+                                   : 12. * std::log2(hz / centers[band]));
+}
+inline double limitedHz(int band, double hz, double rate) {
+    // At 44.1 kHz 20 kHz lies above the original 0.43 * rate ceiling.
+    const double limit = band == fullRange ? std::min(.49 * rate, std::max(20000., .43 * rate)) : .43 * rate;
+    return std::clamp(hz, .0001, limit);
+}
+constexpr uint32_t packBands(int a, int b) { return a | (b << 3); }
+constexpr int bandAt(uint32_t bands, int lane) { return (bands >> (3 * lane)) & 7; }
 struct Controls {
     double frequency[2] = {220, 221};
     float fm[2] = {};

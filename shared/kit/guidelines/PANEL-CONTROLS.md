@@ -175,7 +175,7 @@ and CV response stay in physical units. Read the value from the Rack tooltip.
 
 The passive 270-degree dial uses a 74 px design radius. Keep nine evenly spaced pitch
 legends and the two-cycle trace below the centre clear of the pointer. The needle shows
-saved pitch. The scaled legends follow the first channel of the four-stop range control.
+saved pitch. The scaled legends follow the first channel of the five-stop range control. FULL uses a logarithmic 0.01 Hz to 20 kHz scale.
 Use SteppedBaseCenterKnob with the standard Influence ring for discrete controls. Vertical
 drags change the selected band, Shift reduces speed, and the tooltip names the saved band.
 Draw the horizontal logo once as vector artwork outside the panel framebuffer.

@@ -3,6 +3,26 @@
 #include <cstdio>
 
 int main() {
+    using namespace hertz;
+    assert(rangeIndex(3, 1) == fullRange && rangeIndex(fullRange, -1) == 3);
+    for (int a = 0; a <= fullRange; ++a)
+        for (int b = 0; b <= fullRange; ++b) {
+            assert(bandAt(packBands(a, b), 0) == a);
+            assert(bandAt(packBands(a, b), 1) == b);
+        }
+    for (int band = 0; band <= fullRange; ++band) {
+        for (int i = -24; i <= 24; ++i) {
+            double hz = tuneHz(band, i);
+            assert(std::abs(tunePosition(band, hz) - i) < 1e-5);
+            assert(std::abs(tuneHz(band, i, 1.) / hz - 2.) < 1e-6);
+            if (band != fullRange)
+                assert(std::abs(hz / centers[band] - std::exp2(i / 12.)) < 1e-6);
+        }
+    }
+    assert(std::abs(tuneHz(fullRange, -24) - .01) < 1e-9);
+    assert(std::abs(tuneHz(fullRange, 24) - 20000.) < 1e-6);
+    for (int rate : {44100, 48000, 96000})
+        assert(std::abs(limitedHz(fullRange, tuneHz(fullRange, 24), rate) - 20000.) < 1e-6);
     hertz::Filter kernel;
     for (int i = 0; i < 4; ++i) {
         assert(hertz::rangeIndex(2, i - 2) == i);

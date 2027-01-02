@@ -55,8 +55,12 @@ At full Influence, 0 to 10 V covers the sweep from a zero base. On HERTZ the fou
 remain available, PWM sets pulse width and SUB blends the octave divider into MIX.
 On DOUBLE HERTZ the two shapes feed the cross-modulators. A pitch also controls B until B is patched.
 
-RANGE switches one adjacent band per volt at full Influence. Its four centres are 0.22, 13.75,
-220 and 3520 Hz, with two octaves either side. The scale follows the first channel and uses mHz in LFO.
+RANGE defaults to FULL on each oscillator. TUNE covers 0.01 Hz to 20 kHz logarithmically.
+HERTZ and A start at 220 Hz and B at 221 Hz. Right-click TUNE to enter a frequency in Hz.
+FINE and V/OCT retain their cent and octave scales. Frequencies are limited below Nyquist.
+RANGE moves one band per volt at full Influence. Apply −1 V from FULL for HIGH.
+LFO, LOW, MID and HIGH retain their centres of 0.22, 13.75, 220 and 3520 Hz and span
+two octaves either side. The scale follows the first channel and uses mHz in LFO.
 Drag the centre vertically to tune, the ring to set signed Influence. Right-click for numeric entry.
 
 The listening fixture uses [Pulses](https://library.vcvrack.com/Fundamental/Pulses),

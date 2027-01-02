@@ -15,9 +15,11 @@ struct Trace {
             x.store(0, std::memory_order_relaxed);
     }
     void sample(float v, float hz, float rate) {
+        const float interval = std::max(1.f, rate / (32 * hz));
+        wait = std::min(wait, interval);
         if (--wait > 0)
             return;
-        wait += std::max(1.f, rate / (32 * hz));
+        wait += interval;
         int pos = head.load(std::memory_order_relaxed);
         data[pos].store(v, std::memory_order_relaxed);
         head.store((pos + 1) % 64, std::memory_order_release);
@@ -27,13 +29,13 @@ template <bool D> struct Oscillator final : sc::ModuleBase {
     static constexpr int count = D ? 10 : 8, ins = D ? 12 : 8, soft = 2 * count, all = soft + 1;
     // Append controls so existing cables, automation and Influence IDs are stable.
     static constexpr int range = all + 1, shapeA = D ? range + 2 : 3, end = range + (D ? 4 : 1);
-    std::atomic<uint32_t> bands{10};
+    std::atomic<uint32_t> bands{packBands(fullRange, fullRange)};
     struct Pitch : engine::ParamQuantity {
-        float factor() { return centers[rangeIndex(module->params[range + paramId].getValue(), 0)] / 220.f; }
-        float getDisplayValue() override { return ParamQuantity::getDisplayValue() * factor(); }
+        int band() { return rangeIndex(module->params[range + paramId].getValue(), 0); }
+        float getDisplayValue() override { return float(tuneHz(band(), getValue())); }
         void setDisplayValue(float hz) override {
             if (hz > 0)
-                ParamQuantity::setDisplayValue(hz / factor());
+                setValue(tunePosition(band(), hz));
         }
     };
     static const char *inputName(int i) {
@@ -74,12 +76,12 @@ template <bool D> struct Oscillator final : sc::ModuleBase {
         if constexpr (D)
             configLight(0, "Phase lock");
         auto tune = [&](int i, const char *name, float v) {
-            configParam<Pitch>(i, -24, 24, v, name, " Hz", dsp::FREQ_SEMITONE, 220);
+            configParam<Pitch>(i, -24, 24, tunePosition(fullRange, v), name, " Hz");
         };
         auto fine = [&](int i, const char *name) { configParam(i, -100, 100, 0, name, " ct"); };
-        tune(0, D ? "Tune A" : "Tune", 0);
+        tune(0, D ? "Tune A" : "Tune", 220);
         if constexpr (D) {
-            tune(1, "Tune B", .078514f);
+            tune(1, "Tune B", 221);
             fine(8, "Fine A");
             fine(9, "Fine B");
             configParam(2, 0, 2, 0, "A to B FM", " %", 0, 100);
@@ -97,7 +99,8 @@ template <bool D> struct Oscillator final : sc::ModuleBase {
         }
         for (int j = 0; j < (D ? 2 : 1); ++j) {
             std::string suffix = D ? (j ? " B" : " A") : "";
-            configSwitch(range + j, 0, 3, 2, "Range" + suffix, {"LFO", "Low", "Mid", "High"});
+            configSwitch(range + j, 0, fullRange, fullRange, "Range" + suffix,
+                         {"LFO", "Low", "Mid", "High", "FULL"});
             if constexpr (D)
                 configParam(shapeA + j, 0, 1, 0, "Shape" + suffix + " (SIN / TRI / SAW / PULSE)", " %", 0,
                             100);
@@ -137,7 +140,7 @@ template <bool D> struct Oscillator final : sc::ModuleBase {
         if (i >= range && i < range + (D ? 2 : 1))
             return rangeIndex(v, cv);
         if (i == 0 || (D && i == 1))
-            return v + cv * 12;
+            return v + cv * (int(value(range + i, ch)) == fullRange ? float(48. / fullOctaves) : 12.f);
         if (!D && i == 2)
             return v * cv;
         if (i == (D ? 8 : 1) || (D && i == 9))
@@ -162,11 +165,12 @@ template <bool D> struct Oscillator final : sc::ModuleBase {
             Controls c;
             int bandA = int(value(range, ch)), bandB = D ? int(value(range + 1, ch)) : 2;
             if (ch == 0)
-                bands.store(bandA + 4 * bandB, std::memory_order_relaxed);
+                bands.store(packBands(bandA, bandB), std::memory_order_relaxed);
             c.morph[0] = value(shapeA, ch);
             auto hz = [&](int i, int fine) {
-                float p = (value(i, ch) + value(fine, ch) * .01f) / 12.f;
-                return math::clamp(centers[i ? bandB : bandA] * std::exp2(p), .0001f, .43f * args.sampleRate);
+                const int band = i ? bandB : bandA;
+                const double octaves = volts(i, ch) * depth(i) + value(fine, ch) / 1200.;
+                return limitedHz(band, tuneHz(band, params[i].getValue(), octaves), args.sampleRate);
             };
             c.frequency[0] = hz(0, D ? 8 : 1);
             c.phase = value(5, ch);
@@ -220,7 +224,8 @@ template <bool D> struct Face : widget::TransparentWidget {
             {"55", "78", "110", "156", "220", "311", "440", "622", "880"},
             {"3.44", "4.86", "6.88", "9.72", "13.8", "19.4", "27.5", "38.9", "55"},
             {"55", "78", "110", "156", "220", "311", "440", "622", "880"},
-            {"880", "1.24k", "1.76k", "2.49k", "3.52k", "4.98k", "7.04k", "9.96k", "14.1k"}};
+            {"880", "1.24k", "1.76k", "2.49k", "3.52k", "4.98k", "7.04k", "9.96k", "14.1k"},
+            {"0.01", "0.061", "0.38", "2.31", "14.1", "86.7", "532", "3.26k", "20k"}};
         return scale[band];
     }
     void draw(const DrawArgs &args) override {
@@ -233,16 +238,16 @@ template <bool D> struct Face : widget::TransparentWidget {
                   D ? 6.6f : 7.2f, ink, .05f);
         for (int i = 0; i < 6; ++i)
             label(vg, 333.5f, 63 + 48 * i, Oscillator<D>::outputName(i), 8, pal.outputInk);
-        static const char *const namesRange[] = {"LFO mHz", "LOW", "MID", "HIGH"};
-        uint32_t bands = source ? source->bands.load(std::memory_order_relaxed) : 10;
+        static const char *const namesRange[] = {"LFO mHz", "LOW", "MID", "HIGH", "FULL"};
+        uint32_t bands = source ? source->bands.load(std::memory_order_relaxed) : packBands(fullRange, fullRange);
         for (int j = 0; j < (D ? 2 : 1); ++j) {
-            int band = (bands >> (2 * j)) & 3;
+            int band = bandAt(bands, j);
             if constexpr (D) {
                 float x = 130 + 118 * j;
                 dial(vg, x, 101, 52, legends(band));
                 label(vg, x - 42, 58, j ? "B" : "A", 9, ink);
                 for (int k = -1; k <= 1; ++k)
-                    ticks(vg, x + k * 39, 177, 16, k == -1 ? 3 : 12, sub);
+                    ticks(vg, x + k * 39, 177, 16, k == -1 ? fullRange : 12, sub);
                 label(vg, x - 39, 155, "RANGE", 7, ink);
                 label(vg, x - 39, 199, namesRange[band], 7, ink);
                 label(vg, x, 199, "FINE", 7.5f, ink);
@@ -250,7 +255,7 @@ template <bool D> struct Face : widget::TransparentWidget {
             } else {
                 dial(vg, 133, 127, 74, legends(band));
                 ticks(vg, 259, 84, 23, 20, sub);
-                ticks(vg, 259, 163, 23, 3, sub);
+                ticks(vg, 259, 163, 23, fullRange, sub);
                 label(vg, 259, 114, "FINE", 9, ink);
                 label(vg, 259, 131, "RANGE", 8, ink);
                 label(vg, 259, 193, namesRange[band], 9, ink);
@@ -301,7 +306,7 @@ template <bool D> struct Panel : PanelBase {
             if (m) {
                 pointer->font = face->font;
                 pointer->legends = [m, j] {
-                    return Face<D>::legends((m->bands.load(std::memory_order_relaxed) >> (2 * j)) & 3);
+                    return Face<D>::legends(bandAt(m->bands.load(std::memory_order_relaxed), j));
                 };
             }
             addChild(pointer);
@@ -378,9 +383,9 @@ template <bool D> struct Panel : PanelBase {
                 };
                 float span = std::abs(m->depth(i)) * .5f;
                 if (i == 0 || (D && i == 1))
-                    span *= 2.5f;
+                    span *= int(m->value(M::range + i, 0)) == fullRange ? float(10. / fullOctaves) : 2.5f;
                 if (i >= M::range && i < M::range + (D ? 2 : 1))
-                    span *= 10.f / 3;
+                    span *= 10.f / fullRange;
                 if (!D && i == 2)
                     span *= 2.f;
                 s.spanLow = std::max(0.f, s.baseNorm - span);

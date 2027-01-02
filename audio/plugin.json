@@ -198,6 +198,26 @@
       "description": "Right-hand rotor expander for CV control of PHASE and INDEX division and multiplication",
       "tags": ["Expander", "Clock modulator"],
       "manualUrl": "https://docs.signal-cult.works/audio/rotor/#gearbox"
+    },
+    {
+      "slug": "Hertz",
+      "name": "HERTZ",
+      "description": "Triangle-core oscillator with through-zero FM, phase modulation, sync and six parallel outputs",
+      "tags": [
+        "Oscillator",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "DoubleHertz",
+      "name": "DOUBLE HERTZ",
+      "description": "Two coupled triangle cores with bidirectional FM, phase locking, separate fine tuning and stereo blend",
+      "tags": [
+        "Oscillator",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
     }
   ],
   "pluginUrl": "https://github.com/rewired/signal-cult-rack/tree/main/audio",

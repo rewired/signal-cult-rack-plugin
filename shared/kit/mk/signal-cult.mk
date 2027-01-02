@@ -18,7 +18,7 @@ SC_BRAND_NOTICE := res/brand/Signal-Cult.txt
 DISTRIBUTABLES += $(SC_BRAND_NOTICE)
 endif
 
-SC_BRAND_FILES := Oxanium-SemiBold.ttf signal-cult-dark.svg signal-cult-light.svg signal-cult-favicon-dark.svg signal-cult-favicon-light.svg
+SC_BRAND_FILES := lab-light.svg lab-dark.svg RobotoCondensed-100.ttf RobotoCondensed-300.ttf Oxanium-SemiBold.ttf signal-cult-dark.svg signal-cult-light.svg signal-cult-favicon-dark.svg signal-cult-favicon-light.svg
 SC_BRAND_TARGETS := $(addprefix res/brand/,$(SC_BRAND_FILES))
 
 res/brand/%: $(SC_KIT_DIR)/assets/brand/%

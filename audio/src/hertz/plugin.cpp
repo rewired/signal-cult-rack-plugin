@@ -1,0 +1,426 @@
+#include "../shared/plugin.hpp"
+#include <sc/ui.hpp>
+#include <sc/laboratory.hpp>
+#include "voice.hpp"
+namespace hertz {
+using namespace rack;
+using namespace sc::ui;
+using namespace sc::ui::laboratory;
+struct Trace {
+    std::atomic<float> data[64]{};
+    std::atomic<int> head{0};
+    float wait = 0;
+    Trace() {
+        for (auto &x : data)
+            x.store(0, std::memory_order_relaxed);
+    }
+    void sample(float v, float hz, float rate) {
+        if (--wait > 0)
+            return;
+        wait += std::max(1.f, rate / (32 * hz));
+        int pos = head.load(std::memory_order_relaxed);
+        data[pos].store(v, std::memory_order_relaxed);
+        head.store((pos + 1) % 64, std::memory_order_release);
+    }
+};
+template <bool D> struct Oscillator final : sc::ModuleBase {
+    static constexpr int count = D ? 10 : 8, ins = D ? 12 : 8, soft = 2 * count, all = soft + 1;
+    // Append controls so existing cables, automation and Influence IDs are stable.
+    static constexpr int range = all + 1, shapeA = D ? range + 2 : 3, end = range + (D ? 4 : 1);
+    std::atomic<uint32_t> bands{10};
+    struct Pitch : engine::ParamQuantity {
+        float factor() { return centers[rangeIndex(module->params[range + paramId].getValue(), 0)] / 220.f; }
+        float getDisplayValue() override { return ParamQuantity::getDisplayValue() * factor(); }
+        void setDisplayValue(float hz) override {
+            if (hz > 0)
+                ParamQuantity::setDisplayValue(hz / factor());
+        }
+    };
+    static const char *inputName(int i) {
+        static const char *names[] = {"V/OCT", "FINE", "FM", "PM", "PWM", "SYNC", "SHAPE", "RANGE"};
+        static const char *pair[] = {"V/OCT A", "V/OCT B", "FINE A",  "FINE B",  "FM A",  "FM B",
+                                     "PULL",    "SYNC",    "SHAPE A", "SHAPE B", "RNG A", "RNG B"};
+        return D ? pair[i] : names[i];
+    }
+    static const char *outputName(int i) {
+        static const char *names[] = {"SIN", "TRI", "SAW", "PULSE", "SUB", "MIX"};
+        static const char *pair[] = {"A", "B", "SUM", "DIFF", "L", "R"};
+        return D ? pair[i] : names[i];
+    }
+    static int port(int i) {
+        if (i >= range) {
+            if constexpr (D)
+                return i >= shapeA ? 8 + i - shapeA : 10 + i - range;
+            return 7;
+        }
+        static const int single[] = {0, 1, 2, 6, 4, 3, -1, -1};
+        static const int pair[] = {0, 1, -1, 6, -1, -1, -1, -1, 2, 3};
+        return D ? pair[i] : single[i];
+    }
+    static int influence(int i) {
+        // Keep one Influence slot per base parameter across both models.
+        return i >= range ? end + i - range : count + i;
+    }
+    Voice<D> voices[16];
+    sc::SchmittGate gates[16];
+    Filter filter;
+    Trace trace[2];
+
+    int active = 0;
+    Oscillator() {
+        setDefaultAccent(sc::ProductId::Audio);
+        hasSelectableAccent = true;
+        config(2 * end - range, ins, 6, D ? 1 : 0);
+        if constexpr (D)
+            configLight(0, "Phase lock");
+        auto tune = [&](int i, const char *name, float v) {
+            configParam<Pitch>(i, -24, 24, v, name, " Hz", dsp::FREQ_SEMITONE, 220);
+        };
+        auto fine = [&](int i, const char *name) { configParam(i, -100, 100, 0, name, " ct"); };
+        tune(0, D ? "Tune A" : "Tune", 0);
+        if constexpr (D) {
+            tune(1, "Tune B", .078514f);
+            fine(8, "Fine A");
+            fine(9, "Fine B");
+            configParam(2, 0, 2, 0, "A to B FM", " %", 0, 100);
+            configParam(3, 0, 20, 0, "Phase pull", " Hz");
+            configParam(4, 0, 2, 0, "B to A FM", " %", 0, 100);
+            configParam(5, -.5f, .5f, 0, "B phase", "°", 0, 360);
+            configParam(7, 0, 1, .18f, "Stereo crossfeed", " %", 0, 100);
+        } else {
+            fine(1, "Fine");
+            configParam(2, 0, 1200, 261.6256f, "Through-zero FM sensitivity", " Hz/V");
+            configParam(3, 0, 1, 0, "Shape (SIN / TRI / SAW / PULSE)", " %", 0, 100);
+            configParam(4, .01f, .99f, .5f, "Pulse width", " %", 0, 100);
+            configParam(5, -.5f, .5f, 0, "Phase", "°", 0, 360);
+            configParam(7, 0, 1, 0, "Sub in mix", " %", 0, 100);
+        }
+        for (int j = 0; j < (D ? 2 : 1); ++j) {
+            std::string suffix = D ? (j ? " B" : " A") : "";
+            configSwitch(range + j, 0, 3, 2, "Range" + suffix, {"LFO", "Low", "Mid", "High"});
+            if constexpr (D)
+                configParam(shapeA + j, 0, 1, 0, "Shape" + suffix + " (SIN / TRI / SAW / PULSE)", " %", 0,
+                            100);
+        }
+        for (int i = range; i < end; ++i)
+            configParam(influence(i), -1, 1, 1, getParamQuantity(i)->name + " influence", " %", 0, 100);
+        configParam(6, 0, 15, 0, "Drift", " ct");
+        for (int i = 0; i < count; ++i) {
+            if (port(i) < 0)
+                continue;
+            configParam(influence(i), -1, 1, 1, getParamQuantity(i)->name + " influence", " %", 0, 100);
+        }
+        configSwitch(soft, 0, 1, 0, "Sync", {"Hard", "Soft"})->randomizeEnabled = false;
+        CvVoiceDisplay::configure(*this, all);
+        for (int i = 0; i < ins; ++i)
+            configInput(i, inputName(i));
+        for (int i = 0; i < 6; ++i)
+            configOutput(i, outputName(i));
+    }
+    void onReset(const ResetEvent &e) override {
+        sc::ModuleBase::onReset(e);
+        active = 0;
+    }
+    float volts(int i, int ch) {
+        if (D && i == 1 && !inputs[1].isConnected())
+            i = 0;
+        float v = inputs[i].getPolyVoltage(ch);
+        return std::isfinite(v) ? math::clamp(v, -12.f, 12.f) : 0.f;
+    }
+    float depth(int i) { return params[influence(i)].getValue(); }
+    float value(int i, int ch) {
+        float v = params[i].getValue();
+        int jack = port(i);
+        if (jack < 0)
+            return v;
+        float cv = volts(jack, ch) * depth(i);
+        if (i >= range && i < range + (D ? 2 : 1))
+            return rangeIndex(v, cv);
+        if (i == 0 || (D && i == 1))
+            return v + cv * 12;
+        if (!D && i == 2)
+            return v * cv;
+        if (i == (D ? 8 : 1) || (D && i == 9))
+            return math::clamp(v + 20 * cv, -100.f, 100.f);
+        if (!D && i == 5)
+            return v + cv * .1f;
+        auto *q = getParamQuantity(i);
+        return math::clamp(v + cv * .1f * (q->maxValue - q->minValue), q->minValue, q->maxValue);
+    }
+    void process(const ProcessArgs &args) override {
+        int channels = 1;
+        for (auto &input : inputs)
+            channels = std::max(channels, input.getChannels());
+        for (int ch = active; ch < channels; ++ch) {
+            voices[ch] = {};
+            gates[ch].reset();
+        }
+        active = channels;
+        for (auto &o : outputs)
+            o.setChannels(channels);
+        for (int ch = 0; ch < channels; ++ch) {
+            Controls c;
+            int bandA = int(value(range, ch)), bandB = D ? int(value(range + 1, ch)) : 2;
+            if (ch == 0)
+                bands.store(bandA + 4 * bandB, std::memory_order_relaxed);
+            c.morph[0] = value(shapeA, ch);
+            auto hz = [&](int i, int fine) {
+                float p = (value(i, ch) + value(fine, ch) * .01f) / 12.f;
+                return math::clamp(centers[i ? bandB : bandA] * std::exp2(p), .0001f, .43f * args.sampleRate);
+            };
+            c.frequency[0] = hz(0, D ? 8 : 1);
+            c.phase = value(5, ch);
+            c.drift = value(6, ch);
+            c.sync = gates[ch].process(volts(D ? 7 : 5, ch));
+            c.soft = params[soft].getValue() > .5f;
+            if constexpr (D) {
+                c.morph[1] = value(shapeA + 1, ch);
+                c.frequency[1] = hz(1, 9);
+                c.ab = value(2, ch);
+                c.ba = value(4, ch);
+                c.pull = value(3, ch);
+                c.blend = value(7, ch);
+                for (int i = 0; i < 2; ++i)
+                    c.fm[i] = volts(i + 4, ch) * dsp::FREQ_C4;
+            } else {
+
+                c.width = value(4, ch);
+                c.fm[0] = value(2, ch);
+                c.sub = value(7, ch);
+            }
+            float out[6];
+            voices[ch].process(c, args.sampleTime, filter, out);
+            for (int j = 0; j < 6; ++j)
+                outputs[j].setVoltage(out[j], ch);
+            if (!ch) {
+                trace[0].sample(D ? out[0] : out[5], c.frequency[0], args.sampleRate);
+                if constexpr (D) {
+                    trace[1].sample(out[1], c.frequency[1], args.sampleRate);
+                    lights[0].setBrightness(voices[ch].lock);
+                }
+            }
+        }
+    }
+};
+template <bool D> Vec inputPosition(int i) {
+    if constexpr (D) {
+        const int rows[] = {0, 0, 1, 1, 2, 2, 5, 5, 3, 3, 4, 4};
+        return {23.f + 32 * (i % 2), 79.f + 48 * rows[i]};
+    }
+    return {26.5f, 74.f + 37 * i};
+}
+template <bool D> struct Face : widget::TransparentWidget {
+    std::shared_ptr<window::Font> font;
+    Oscillator<D> *source;
+    explicit Face(Oscillator<D> *m) : source(m) {
+        font = APP->window->loadFont(brandTitleFontPath(pluginInstance));
+    }
+    void draw(const DrawArgs &args) override {
+        NVGcontext *vg = args.vg;
+        nvgFontFaceId(vg, (font ? font : APP->window->uiFont)->handle);
+        auto ink = sc::panelGray(30, 239), sub = sc::panelGray(80, 185);
+        auto pal = sc::surfacePalette();
+        for (int i = 0; i < Oscillator<D>::ins; ++i)
+            label(vg, inputPosition<D>(i).x, inputPosition<D>(i).y - 16, Oscillator<D>::inputName(i),
+                  D ? 6.6f : 7.2f, ink, .05f);
+        for (int i = 0; i < 6; ++i)
+            label(vg, 333.5f, 63 + 48 * i, Oscillator<D>::outputName(i), 8, pal.outputInk);
+        static const char *const scale[][9] = {
+            {"55", "78", "110", "156", "220", "311", "440", "622", "880"},
+            {"3.44", "4.86", "6.88", "9.72", "13.8", "19.4", "27.5", "38.9", "55"},
+            {"55", "78", "110", "156", "220", "311", "440", "622", "880"},
+            {"880", "1.24k", "1.76k", "2.49k", "3.52k", "4.98k", "7.04k", "9.96k", "14.1k"}};
+        static const char *const namesRange[] = {"LFO mHz", "LOW", "MID", "HIGH"};
+        uint32_t bands = source ? source->bands.load(std::memory_order_relaxed) : 10;
+        for (int j = 0; j < (D ? 2 : 1); ++j) {
+            int band = (bands >> (2 * j)) & 3;
+            if constexpr (D) {
+                float x = 130 + 118 * j;
+                dial(vg, x, 101, 52, scale[band]);
+                label(vg, x - 42, 58, j ? "B" : "A", 9, ink);
+                for (int k = -1; k <= 1; ++k)
+                    ticks(vg, x + k * 39, 177, 16, k == -1 ? 3 : 12, sub);
+                label(vg, x - 39, 155, "RANGE", 7, ink);
+                label(vg, x - 39, 199, namesRange[band], 7, ink);
+                label(vg, x, 199, "FINE", 7.5f, ink);
+                label(vg, x + 39, 199, "SHAPE", 7.5f, ink);
+            } else {
+                dial(vg, 133, 127, 74, scale[band]);
+                ticks(vg, 259, 84, 23, 20, sub);
+                ticks(vg, 259, 163, 23, 3, sub);
+                label(vg, 259, 114, "FINE", 9, ink);
+                label(vg, 259, 131, "RANGE", 8, ink);
+                label(vg, 259, 193, namesRange[band], 9, ink);
+            }
+        }
+        line(vg, D ? 76 : 56, 208, 304, 208, .65f, pal.divider);
+        const char *names[] = {"TZ FM", "SHAPE", "PULSE", "PHASE", "DRIFT", "SUB"};
+        const char *pair[] = {"A > B", "PULL", "B > A", "PHASE", "DRIFT", "BLEND"};
+        for (int i = 0; i < 6; ++i) {
+            float x = (D ? 110 : 98) + (i % 3) * (D ? 79 : 82), y = i < 3 ? 239 : 311;
+            ticks(vg, x, y, i == 1 ? 28 : 22, 20, sub);
+            label(vg, x, y + 32, D ? pair[i] : names[i], 8.4f, ink, .6f);
+        }
+        line(vg, D ? 137 : 126, 239, D ? 154 : 146, 239, .75f, sub);
+        line(vg, D ? 224 : 214, 239, D ? 241 : 234, 239, .75f, sub);
+    }
+};
+template <bool D> struct Panel : PanelBase {
+    using M = Oscillator<D>;
+    explicit Panel(M *m) {
+        setModule(m);
+        initPanel(pluginInstance, "res/Hertz.svg", "res/Hertz-dark.svg", m);
+        auto *chrome = new ThemeFramebuffer;
+        chrome->box.size = box.size;
+        addChild(chrome);
+        if (m)
+            chrome->revisionSource = &m->bands;
+        auto *header = new LaboratoryBrand(
+            pluginInstance, D ? "DOUBLE HERTZ" : "HERTZ", D ? "DUAL VCO" : "VCO",
+            D ? "LABORATORY    /    COUPLED OSCILLATORS" : "LABORATORY    /    PRECISION OSCILLATOR");
+        header->box.size = box.size;
+        chrome->addChild(header);
+        chrome->addChild(new SectionCard({8, 50}, {D ? 62.f : 37.f, 297}, SectionCard::Kind::Input));
+        chrome->addChild(new SectionCard({315, 50}, {37, 297}, SectionCard::Kind::Output));
+        auto *face = new Face<D>(m);
+        face->box.size = box.size;
+        chrome->addChild(face);
+        for (int j = 0; j < M::ins; ++j)
+            addInput(createInputCentered<InputPort>(inputPosition<D>(j), m, j));
+        for (int j = 0; j < 6; ++j)
+            addOutput(createOutputCentered<OutputPort>({333.5f, 79.f + 48 * j}, m, j));
+        for (int j = 0; j < (D ? 2 : 1); ++j) {
+            float x = D ? 130 + 118 * j : 133, y = D ? 101 : 127, r = D ? 52 : 74;
+            auto *pointer = new Needle;
+            pointer->box.pos = {x - r, y - r};
+            pointer->box.size = {2 * r, 2 * r};
+            pointer->read = [m, j] { return m ? m->getParamQuantity(j)->getScaledValue() : .5f; };
+            addChild(pointer);
+            auto *trace = new PassiveDisplay;
+            float scale = r / 74;
+            trace->box.pos = {x - 29 * scale, y + 35 * scale};
+            trace->box.size = {58 * scale, 24 * scale};
+            trace->plot = [m, j](NVGcontext *vg, Vec size) {
+                float w = size.x, h = size.y;
+                for (int n = 1; n < 8; ++n)
+                    line(vg, n * w / 8, 1, n * w / 8, h - 1, .5f, sc::rgbHex(0x51341d));
+                for (int n = 1; n < 4; ++n)
+                    line(vg, 1, n * h / 4, w - 1, n * h / 4, .5f, sc::rgbHex(0x51341d));
+                int pos = m ? m->trace[j].head.load(std::memory_order_acquire) : 0;
+                nvgBeginPath(vg);
+                for (int k = 0; k < 64; ++k) {
+                    float v = m ? m->trace[j].data[(pos + k) % 64].load(std::memory_order_relaxed)
+                                : float(4 * std::sin(k * tau / 32));
+                    float px = 2 + (w - 4) * k / 63, py = h * (.5f - .075f * v);
+                    if (k)
+                        nvgLineTo(vg, px, py);
+                    else
+                        nvgMoveTo(vg, px, py);
+                }
+                nvgStrokeWidth(vg, 2.8f);
+                nvgStrokeColor(vg, nvgRGBA(255, 145, 28, 65));
+                nvgStroke(vg);
+                nvgStrokeWidth(vg, 1.05f);
+                nvgStrokeColor(vg, sc::rgbHex(0xffcd74));
+                nvgStroke(vg);
+            };
+            addChild(trace);
+            knob(m, j, {x, y}, D ? 36 : 54);
+            if constexpr (D) {
+                knob(m, M::range + j, {x - 39, 177}, 30);
+                knob(m, 8 + j, {x, 177}, 30);
+                knob(m, M::shapeA + j, {x + 39, 177}, 30);
+            } else {
+                knob(m, 1, {259, 84}, 42);
+                knob(m, M::range, {259, 163}, 42);
+            }
+        }
+        if constexpr (D) {
+            addChild(createLightCentered<LargeLight<YellowLight>>({189, 101}, m, 0));
+        }
+        for (int j = 0; j < 6; ++j)
+            knob(m, 2 + j, {(D ? 110.f : 98.f) + (D ? 79 : 82) * (j % 3), j < 3 ? 239.f : 311.f},
+                 j == 1 ? 54 : 42);
+    }
+    void knob(M *m, int i, Vec pos, int size) {
+        int jack = M::port(i);
+        if (jack < 0) {
+            addEncoder(*this, pos, m, i, size);
+            return;
+        }
+        auto addPair = i >= M::range && i < M::range + (D ? 2 : 1)
+                           ? &addCvKnobPair<InfluenceRingKnob, SteppedBaseCenterKnob>
+                           : &addCvKnobPair<>;
+        addPair(
+            *this, pos, m, i, M::influence(i),
+            [m, i, jack, points = std::array<float, 16>{}]() mutable {
+                CvKnobVisualState s;
+                if (!m)
+                    return s;
+                auto *q = m->getParamQuantity(i);
+                s.baseNorm = q->getScaledValue();
+                int src = D && jack == 1 && !m->inputs[1].isConnected() ? 0 : jack;
+                int channels = m->inputs[src].getChannels();
+                s.cvConnected = channels > 0;
+                auto scale = [&](float v) {
+                    return math::clamp((v - q->minValue) / (q->maxValue - q->minValue), 0.f, 1.f);
+                };
+                float span = std::abs(m->depth(i)) * .5f;
+                if (i == 0 || (D && i == 1))
+                    span *= 2.5f;
+                if (i >= M::range && i < M::range + (D ? 2 : 1))
+                    span *= 10.f / 3;
+                if (!D && i == 2)
+                    span *= 2.f;
+                s.spanLow = std::max(0.f, s.baseNorm - span);
+                s.spanHigh = std::min(1.f, s.baseNorm + span);
+                for (int c = 0; c < channels; ++c)
+                    points[c] =
+                        (!D && i == 2)
+                            ? math::clamp(s.baseNorm + m->volts(jack, c) * m->depth(i) * .2f, 0.f, 1.f)
+                            : scale(m->value(i, c));
+                s.liveNorm = points[0];
+                if (m->params[M::all].getValue() > .5f) {
+                    s.polyVoices = channels;
+                    s.polyLiveNorms = points.data();
+                }
+                return s;
+            },
+            [m]() -> const sc::AccentSpec & {
+                return m ? m->getAccentSpec() : sc::productAccent(sc::ProductId::Audio);
+            },
+            encoderGeometry(size), nullptr);
+    }
+    void appendContextMenu(ui::Menu *menu) override {
+        PanelBase::appendContextMenu(menu);
+        auto *m = static_cast<M *>(module);
+        if (!m)
+            return;
+        CvVoiceDisplay::appendMenu(menu, m, M::all);
+        const auto id = m->id;
+        menu->addChild(createCheckMenuItem(
+            "Soft sync (reverse)", "",
+            [id] {
+                auto *a = sc::findModule<M>(id);
+                return a && a->params[M::soft].getValue() > .5f;
+            },
+            [id] {
+                auto *a = sc::findModule<M>(id);
+                if (!a)
+                    return;
+                auto *edit = new history::ParamChange;
+                edit->name = "change sync mode";
+                edit->paramId = M::soft;
+                edit->moduleId = id;
+                edit->oldValue = a->params[M::soft].getValue();
+                edit->newValue = 1 - edit->oldValue;
+                APP->engine->setParamValue(a, M::soft, edit->newValue);
+                APP->history->push(edit);
+            }));
+    }
+};
+} // namespace hertz
+void registerHertz(rack::Plugin *p) {
+    p->addModel(rack::createModel<hertz::Oscillator<false>, hertz::Panel<false>>("Hertz"));
+    p->addModel(rack::createModel<hertz::Oscillator<true>, hertz::Panel<true>>("DoubleHertz"));
+}

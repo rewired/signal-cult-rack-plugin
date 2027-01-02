@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="380" viewBox="0 0 360 380">
+  <defs><linearGradient id="metal" x2="0" y2="1">
+    <stop stop-color="#f5f4ed"/>
+    <stop offset="0.57" stop-color="#e6e5df"/>
+    <stop offset="1" stop-color="#eeede6"/>
+  </linearGradient></defs>
+  <rect width="360" height="380" fill="url(#metal)"/>
+  <path d="M10 41.5H350M10 355.5H350" stroke="#b4b3ad"/>
+</svg>

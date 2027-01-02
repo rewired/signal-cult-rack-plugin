@@ -137,3 +137,12 @@ available through labelled controls or a numeric readout independent of colour a
 ### Cyclic CV ranges
 
 Set `CvKnobVisualState::wrapsSpan` when a cyclic modulation range crosses the endpoints. Pass its high-side start as spanLow and its low-side end as spanHigh. The renderer draws both pieces on the normal 270-degree track. A whole cycle uses 0 to 1 without wrapping. The live dot follows the wrapped value and the pointer stays at the saved value. Keep the existing vertical center and Influence gestures and numeric parameter entry. Use a neutral track with no live dot when disconnected. Include units and the effective value in the display for users who cannot distinguish arc colors.
+
+### Laboratory dials
+
+The passive 270-degree dial uses a 74 px design radius. Keep nine evenly spaced pitch
+legends and the two-cycle trace below the centre clear of the pointer. The needle shows
+saved pitch. The scaled legends follow the first channel of the four-stop range control.
+Use SteppedBaseCenterKnob with the standard Influence ring for discrete controls. Vertical
+drags change the selected band, Shift reduces speed, and the tooltip names the saved band.
+The passive trace and labels never intercept clicks. Keep the same geometry in both themes.

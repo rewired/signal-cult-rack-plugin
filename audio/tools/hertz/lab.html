@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HERTZ · Signal Cult Hörlabor</title>
+<style>
+@font-face{font-family:Ox;src:url(data:font/ttf;base64,@@FONT@@)}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--a:#ffd18b;--b:#a0d4ff;--line:#414141;--muted:#bbb8b1}
+body{margin:0;background:radial-gradient(ellipse at 50% 0,#292927,#121313 80%);min-height:100vh;color:#f6f1e7;font:14px/1.45 'Segoe UI',sans-serif}
+main{width:min(1200px,96%);margin:auto;padding:20px 0}
+header,footer,.row,.cap,.meters{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{margin-bottom:20px}header svg{width:128px;filter:drop-shadow(0 0 4px #ffae8855)}
+h1,h2,.tech,b,button{font-family:Ox,sans-serif;font-weight:400;margin:0}
+h1{font-size:24px;letter-spacing:2px;border-left:1px solid #666;padding-left:18px}
+h1 small,.tech,h2{font-size:12px;letter-spacing:1.6px;color:var(--muted)}
+.tech{margin-left:auto}
+section,aside{border:1px solid var(--line);border-radius:11px;background:linear-gradient(145deg,#2c2d2c,#202121);box-shadow:inset 0 1px #ffffff0f,0 8px 18px #0002;padding:16px;min-width:0}
+.layout{display:grid;grid-template-columns:266px 1fr;gap:14px;margin-top:14px}
+button,select{cursor:pointer;color:inherit;background:#333535;border:1px solid #565656;border-radius:6px;padding:10px 13px;font-size:14px}
+button:hover,select:hover{border-color:#eee3c5}
+button:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true],#play{background:var(--a);color:#251907;border-color:#ffdfaf}
+#B[aria-pressed=true]{background:var(--b);border-color:#cfe6ff}
+#play{min-width:114px}#play.playing{background:#ff997e}
+#transport{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#transport button{min-height:44px}
+#transport .volume{margin-left:auto;max-width:170px}
+input{accent-color:var(--a);cursor:pointer;margin:0}
+input[type=range]{width:100%;height:20px}
+label span,.cap{display:flex;justify-content:space-between;align-items:center}
+output,#status,.mono{font:13px Consolas,monospace;font-variant-numeric:tabular-nums;color:var(--a)}
+select{width:100%;margin:7px 0 13px}
+aside label{display:block;margin:11px 0 0}
+aside .cap{margin:0 0 6px}
+aside h2{color:#f3e7d0}
+hr{border:none;border-top:1px solid var(--line);margin:16px 0}
+#params label:last-child{margin-bottom:8px}
+#match{vertical-align:middle;margin-right:8px}
+#preset{font-weight:600;background:#141615}
+#meter{display:flex;flex-direction:column;gap:12px}
+.glass{border:1px solid #494640;border-radius:7px;background:#0f100f;overflow:hidden;padding:7px 10px 0;box-shadow:inset 0 2px 9px #000}
+canvas{display:block;width:100%;height:178px}
+#spectrum{height:196px}
+.cap{gap:6px}
+.a{color:var(--a)}.b{color:var(--b)}
+.meters{gap:20px;font:13px Consolas,monospace}
+#note{margin:0;color:#e8e4dd;min-height:42px}
+#status{margin-left:auto}
+#blind{background:#1b1c1c;padding:11px;border-radius:6px}
+[hidden]{display:none!important}
+footer{padding:14px 0;color:var(--muted);font-size:12px}
+a{color:inherit}summary{cursor:pointer}details{color:var(--muted);font-size:13px}details p{max-width:90ch}
+@media(max-width:820px){.layout{grid-template-columns:1fr}#meter{grid-row:1}#transport .volume{margin-left:0}#params{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}canvas,#spectrum{height:148px}.tech{display:none}header{gap:8px}h1{font-size:18px}h1 small{display:none}section,aside{padding:11px}button{padding:8px}#transport{gap:6px}}
+</style>
+<main>
+<header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 306.38 108" height="46" role="img" aria-label="Signal Cult"><title>Signal Cult</title><path fill="#F4F3EF" d="M24 20.76V31.54C15.71 35.61 10 44.14 10 54C10 63.86 15.71 72.39 24 76.46V87.24C10.06 82.63 0 69.49 0 54C0 38.51 10.06 25.37 24 20.76ZM70 54C70 69.49 59.94 82.63 46 87.24V76.46C54.29 72.39 60 63.86 60 54C60 44.14 54.29 35.61 46 31.54V20.76C59.94 25.37 70 38.51 70 54ZM127.93 62.14V53.03Q127.93 46.17 134.79 46.17H147.3V70.84Q147.3 77.7 140.44 77.7H132.11L129.82 75.99V73.26H140.22Q142.21 73.26 142.21 71.27V69H134.79Q127.93 69 127.93 62.14ZM185.05 69Q178.18 69 178.18 62.22Q178.18 55.43 185.05 55.43H191.75V52.6Q191.75 50.61 189.75 50.61H180.51V47.88L182.8 46.17H189.99Q196.83 46.17 196.83 53.03V69ZM153.7 69V46.17H166.21Q173.05 46.17 173.05 53.03V69H167.96V52.6Q167.96 50.61 165.97 50.61H158.78V69ZM94 67.29V64.57H104.04Q106.07 64.57 106.07 62.42Q106.07 60.22 104.4 59.93L99.54 59.12Q94 58.18 94 52.88Q94 46.17 100.88 46.17H107.78L110.08 47.88V50.61H101.09Q99.04 50.61 99.04 52.76Q99.04 54.87 100.8 55.16L105.66 55.97Q111.12 56.86 111.12 62.28Q111.12 69 104.23 69H96.3ZM203 61.44V36.83H208.09V61.94Q208.09 64.78 210.97 65V69.41Q203 69.41 203 61.44ZM133.01 62.58Q133.01 64.57 135 64.57H142.21V50.61H135Q133.01 50.61 133.01 52.6ZM116.78 69V46.17H121.87V69ZM183.26 62.58Q183.26 64.57 185.25 64.57H191.75V59.38H185.25Q183.26 59.38 183.26 61.37ZM116.64 42.23V37.03H122.01V42.23Z"/><path fill="#E5334B" d="M43.0 8.0C43.0 10.53 41.83 12.78 40.0 14.25V40.92C38.45 40.33 36.76 40.0 35.0 40.0C33.24 40.0 31.55 40.33 30.0 40.92V14.25C28.17 12.78 27.0 10.53 27.0 8.0C27.0 3.58 30.58 0.0 35.0 0.0C39.42 0.0 43.0 3.58 43.0 8.0ZM40.0 67.08V92.0C40.0 95.0 43.0 95.58 43.0 100.0C43.0 104.42 39.42 108.0 35.0 108.0C30.58 108.0 27.0 104.42 27.0 100.0C27.0 95.58 30.0 95.0 30.0 92.0V67.08C31.55 67.67 33.24 68.0 35.0 68.0C36.76 68.0 38.45 67.67 40.0 67.08ZM250.95 62.32V46.29H255.17V62.75Q255.17 65.32 257.73 65.32H265.72V46.29H269.94V69.0H257.63Q250.95 69.0 250.95 62.32ZM43.0 54.0C43.0 58.42 39.42 62.0 35.0 62.0C30.58 62.0 27.0 58.42 27.0 54.0C27.0 49.58 30.58 46.0 35.0 46.0C39.42 46.0 43.0 49.58 43.0 54.0ZM293.69 62.32V39.0H297.91V46.29H305.94V49.98H297.91V62.75Q297.91 65.32 300.47 65.32H306.38V67.51L304.38 69.0H300.37Q293.69 69.0 293.69 62.32ZM226.08 62.32V52.97Q226.08 46.29 232.76 46.29H241.15L243.15 47.78V49.98H232.86Q230.3 49.98 230.3 52.54V62.75Q230.3 65.32 232.86 65.32H243.15V67.51L241.15 69.0H232.76Q226.08 69.0 226.08 62.32ZM279.12 62.18V36.83H283.34V62.6Q283.34 65.54 286.32 65.73V69.38Q279.12 69.38 279.12 62.18ZM38.0 100.0C38.0 98.34 36.66 97.0 35.0 97.0C33.34 97.0 32.0 98.34 32.0 100.0C32.0 101.66 33.34 103.0 35.0 103.0C36.66 103.0 38.0 101.66 38.0 100.0Z"/></svg><h1>HERTZ <small> / HÖRLABOR</small></h1><span class="tech">DSP PROTOTYP &nbsp; · &nbsp; 48 kHz &nbsp; / &nbsp; MONO</span></header>
+<section id="transport">
+<button id="play" disabled>▶ Start</button>
+<button id="A" aria-pressed="true">A · VCV VCO</button>
+<button id="B" aria-pressed="false">B · HERTZ</button>
+<button id="X" aria-pressed="false">X · Blind hören</button>
+<label class="volume"><span>Pegel <output id="db">−24 dB</output></span><input id="level" type="range" min="-48" max="-6" value="-24"></label>
+</section>
+<div class="layout">
+<aside>
+<label>Hörtest<select id="preset"></select></label>
+<label>Wellenform<select id="wave"><option>Sinus</option><option>Dreieck</option><option>Sägezahn</option><option>Puls</option></select></label>
+<hr><h2>GEMEINSAMES SIGNAL</h2>
+<div id="shared"></div>
+<hr><h2 id="voice">HERTZ</h2>
+<div id="params"></div>
+<hr>
+<label><input id="match" type="checkbox" checked>RMS-Pegel angleichen</label>
+</aside>
+<section id="meter">
+<div class="cap"><h2 id="heading"></h2><span id="status" role="status">Berechne …</span></div>
+<p id="note"></p>
+<div id="blind" hidden><div class="row"><span id="answer">Was hörst du bei X?</span><button id="guessA">A</button><button id="guessB">B</button><button id="again">Neues X</button></div></div>
+<div class="meters"><span class="a" id="meterA"></span><span class="b" id="meterB"></span></div>
+<div class="glass"><div class="cap"><h2>OSZILLOSKOP</h2><span id="time" class="mono"></span></div><canvas id="scope" aria-label="Wellenformen von A und B"></canvas></div>
+<div class="glass"><div class="cap"><h2>SPEKTRUM</h2><span class="mono">dBFS · Hann 8192</span></div><canvas id="spectrum" aria-label="Frequenzspektrum von A und B"></canvas></div>
+<div class="row"><button id="wavA">↓ A WAV</button><button id="wavB">↓ B WAV</button><span id="keys">Leertaste · A · B · X</span></div>
+</section>
+</div>
+<footer>Signal Cult Laboratory &nbsp; / &nbsp; <a href="https://github.com/VCVRack/Fundamental/blob/v2.6.4/src/VCO.cpp">Fundamental 2.6.4</a> · <a href="https://docs.signal-cult.works/">Signal Cult</a> · Lokaler Vergleich ohne Netzwerk</footer>
+<details><summary>Messverfahren und Grenzen</summary>
+<p>A verwendet den für eine Stimme nach WebAssembly portierten VCO-Kern von VCV Fundamental 2.6.4 mit dem MinBLEP-Impuls aus dem nativen Build. B ist ein experimentelles Dreieckmodell mit achtfacher Abtastrate. SHAPE beeinflusst Rampensymmetrie, Krümmung und Sättigung. DRIFT simuliert langsame Tonhöhenschwankungen. PULL koppelt die Phasen zweier HERTZ-Stimmen.</p>
+<p>Beide Seiten bekommen dieselbe Frequenzvorgabe direkt am Oszillatorkern. Jeder Reglerwechsel berechnet fünf Sekunden neu. Der Gleichanteil wird entfernt. Der RMS-Abgleich gleicht die mittlere Leistung an, die empfundene Lautstärke kann abweichen. Beide Kanäle erhalten dieselbe Peak-Reserve. Die Diagramme und WAV-Dateien zeigen die Signale vor dem Hörpegel. Die Wiedergabe überblendet das Schleifenende. Im Blindtest bleiben die beiden Referenzkurven sichtbar.</p>
+<p>VCV Fundamental © VCV, GPL-3.0-or-later. Rack DSP © VCV, GPLv3. Eigenständige lokale Studie ohne Verbindung zu VCV. Oxanium © The Oxanium Project Authors, SIL OFL 1.1.</p></details>
+</main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const rate=48000, N=5*rate
+const presets=[
+['Through-Zero FM',1,0,220,110,440,.5,.18,0,0,'Erhöhe den FM-Hub über die Trägerfrequenz. A bleibt bei 0 Hz stehen, B läuft während der negativen Halbwellen der Momentanfrequenz rückwärts.'],
+['Sinus pur',0,0,110,0,0,.5,.08,0,0,'Vergleiche bei SHAPE 0 die Obertöne des VCV-Sinus mit dem aus dem Dreieck geformten HERTZ-Sinus. Drehe dann SHAPE auf.'],
+['Dreieck',0,1,440,0,0,.5,.55,0,0,'A krümmt die Flanken exponentiell. Bei B verschiebt SHAPE zusätzlich den Umschaltpunkt zwischen Laden und Entladen.'],
+['Sägezahn · Bass',0,2,55,0,0,.5,.35,0,0,'A und B im Bassregister. Achte auf die Flanken und auf den Klang der oberen Teiltöne.'],
+['Pulsbreite',4,3,220,1,.46,.5,.25,0,0,'Langsame PWM. Vergleiche die schmalen Impulse an den beiden Enden der Bewegung.'],
+['Hard Sync',2,2,733,110,0,.5,.3,0,0,'Der Sync-Eingang setzt die Phase zurück. Verändere die Frequenz des Oszillators bei gleichbleibendem Sync-Takt.'],
+['Soft Sync',3,1,392,110,0,.5,.3,0,0,'Beide Kerne wechseln mit dem Sync-Signal die Laufrichtung. Höre auf die periodischen Richtungswechsel.'],
+['DOUBLE HERTZ · Pull',5,0,220,0,1,.5,.12,0,1.4,'A mischt zwei freie VCV-VCOs, B zwei HERTZ-Kerne. Beginne bei PULL 0 und erhöhe die Kopplung über den Abstand der beiden Frequenzen. Die Schwebung klingt aus.'],
+['Drift',0,2,330,0,0,.5,.18,9,0,'B schwankt langsam um den Sollwert. Die Drift ist für jeden Durchlauf reproduzierbar.'],
+['Sweep · vier Oktaven',6,2,880,0,0,.5,.08,0,0,'Beide Signale steigen in fünf Sekunden um vier Oktaven. Achte auf gegenläufige Linien im Spektrum und unharmonische Nebentöne.']
+]
+let mode=1,vals=[],generation=0,timer,pair,source,ctx,master,choice=0,secret=null,started=0,playing=false,ready=false
+
+presets.forEach(p=>$('preset').add(new Option(p[0])))
+function slider(idx,label,min,max,step,unit){
+ const row=document.createElement('label')
+ row.innerHTML='<span>'+label+'<output></output></span><input type="range" min="'+min+'" max="'+max+'" step="'+step+'">'
+ const input=row.querySelector('input'),out=row.querySelector('output')
+ input.value=vals[idx]
+ function update(){vals[idx]=input.valueAsNumber;out.textContent=(unit==='%'?Math.round(vals[idx]*100):vals[idx])+' '+unit}
+ input.oninput=()=>{update();request()}
+ update();$(idx<5?'shared':'params').append(row)
+}
+function preset(){
+ const p=presets[$('preset').selectedIndex]
+ mode=p[1];vals=p.slice(2,10)
+ $('heading').textContent=p[0].toUpperCase()
+ $('note').textContent=p[10]
+ $('wave').selectedIndex=vals[0];$('wave').disabled=mode===4
+ $('shared').replaceChildren();$('params').replaceChildren()
+ $('voice').textContent=mode===5?'DOUBLE HERTZ':'HERTZ'
+ $('B').textContent='B · '+$('voice').textContent
+ slider(1,mode===6?'Startfrequenz':'Frequenz',35,mode===6?1000:3000,1,'Hz')
+ if([1,2,3,4].includes(mode))slider(2,['','Modulator','Sync','Sync','PWM-Rate'][mode],mode===4?.1:10,mode===4?10:1800,mode===4?.1:1,'Hz')
+ if(mode===1)slider(3,'FM-Hub',0,1800,1,'Hz')
+ if(mode===4)slider(3,'PWM-Tiefe',0,.49,.01,'%')
+ if(mode===5)slider(3,'Abstand',.1,10,.1,'Hz')
+ if(vals[0]===3)slider(4,'Pulsbreite',.02,.98,.01,'%')
+ slider(5,'SHAPE',0,1,.01,'%')
+ slider(6,'DRIFT',0,18,.1,'ct')
+ if(mode===5)slider(7,'PULL',0,12,.1,'Hz')
+ request()
+}
+$('preset').onchange=preset
+$('wave').onchange=()=>{
+ vals[0]=$('wave').selectedIndex
+ const pw=$('shared').querySelector('[data-pw]')
+ if(pw)pw.remove()
+ if(vals[0]===3){slider(4,'Pulsbreite',.02,.98,.01,'%');$('shared').lastChild.dataset.pw='1'}
+ request()
+}
+function workerCode(){
+ const wasm=new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob('@@WASM@@'),c=>c.charCodeAt(0))),{env:{sin:Math.sin,exp2:x=>2**x,tanh:Math.tanh}}).exports
+ onmessage=({data:{id,args,match}})=>{
+  const length=240000
+  const p=wasm.render(...args)
+  const tones=[0,1].map(i=>new Float32Array(wasm.memory.buffer,p+i*length*4,length).slice())
+  const rms=tones.map(t=>{
+   let dc=0,sum=0
+   for(const v of t)dc+=v/length
+   for(let j=0;j<length;j++){t[j]-=dc;sum+=t[j]*t[j]}
+   return Math.sqrt(sum/length)
+  })
+  let peak=0
+  tones.forEach((t,k)=>{
+   const gain=match?.25/Math.max(rms[k],.0001):.35
+   for(let j=0;j<length;j++){t[j]*=gain;peak=Math.max(peak,Math.abs(t[j]))}
+   rms[k]*=gain
+  })
+  const headroom=Math.min(1,.86/peak)
+  if(headroom<1)tones.forEach(t=>{for(let j=0;j<length;j++)t[j]*=headroom})
+  postMessage({id,tones,rms:rms.map(v=>v*headroom)},tones.map(t=>t.buffer))
+ }
+}
+const worker=new Worker(URL.createObjectURL(new Blob(['('+workerCode.toString()+')()'],{type:'text/javascript'})))
+worker.onerror=e=>{$('status').textContent='DSP-Fehler · '+e.message}
+function request(){
+ const id=++generation
+ ready=false
+ $('status').textContent='Berechne …'
+ $('wavA').disabled=$('wavB').disabled=true
+ if(secret!==null){secret=null;$('blind').hidden=true;select(0)}
+ clearTimeout(timer)
+ timer=setTimeout(()=>worker.postMessage({id,args:[vals[0],mode,...vals.slice(1)],match:$('match').checked}),90)
+}
+$('match').onchange=request
+worker.onmessage=({data})=>{
+ if(data.id!==generation)return
+ if(!data.tones.every(t=>t.every(Number.isFinite))){$('status').textContent='Ungültige Samples';return}
+ pair=data.tones
+ ready=true
+ $('play').disabled=$('wavA').disabled=$('wavB').disabled=false
+ $('status').textContent='5 s · Loop'
+ data.rms.forEach((v,i)=>$('meter'+'AB'[i]).textContent='AB'[i]+'  '+(20*Math.log10(v)).toFixed(2)+' dBFS RMS')
+ if(playing)begin()
+ plot(0)
+}
+function ramp(node,value,duration=.015){
+ const t=ctx.currentTime
+ node.gain.cancelScheduledValues(t)
+ node.gain.setValueAtTime(node.gain.value,t)
+ node.gain.linearRampToValueAtTime(value,t+duration)
+}
+function stopSources(){
+ if(!source)return
+ for(const [s,g] of source){ramp(g,0);s.stop(ctx.currentTime+.025)}
+ source=null
+}
+function picked(){return choice===2?secret:choice}
+const fade=1920,period=N-fade
+function begin(){
+ stopSources()
+ started=ctx.currentTime+.02
+ source=pair.map((tone,i)=>{
+  const buffer=ctx.createBuffer(1,period,rate),d=buffer.getChannelData(0)
+  d.set(tone.subarray(0,period))
+  for(let n=0;n<fade;n++){
+   const k=.5-.5*Math.cos(n*Math.PI/fade)
+   d[n]=d[n]*k+tone[n+period]*(1-k)
+  }
+  const s=ctx.createBufferSource(),g=ctx.createGain()
+  s.buffer=buffer;s.loop=true;g.gain.value=0
+  s.connect(g).connect(master);s.start(started)
+  g.gain.setValueAtTime(0,started)
+  g.gain.linearRampToValueAtTime(i===picked()?1:0,started+.017)
+  return [s,g]
+ })
+}
+async function toggle(){
+ if(playing){stopSources();playing=false}
+ else{
+  if(!pair)return
+  if(!ctx){ctx=new AudioContext({sampleRate:rate});master=ctx.createGain();master.gain.value=10**(+$('level').value/20);master.connect(ctx.destination)}
+  await ctx.resume();playing=true;begin()
+ }
+ $('play').textContent=playing?'■ Stopp':'▶ Start'
+ $('play').classList.toggle('playing',playing)
+}
+$('play').onclick=toggle
+$('level').oninput=()=>{const v=+$('level').value;$('db').textContent=v+' dB';if(master)ramp(master,10**(v/20))}
+function select(k){
+ choice=k
+ if(k===2&&secret===null){
+  secret=crypto.getRandomValues(new Uint8Array(1))[0]%2
+  $('blind').hidden=false;$('answer').textContent='Was hörst du bei X?'
+  $('guessA').disabled=$('guessB').disabled=false
+ }
+ Array.from('ABX').forEach((letter,j)=>$(letter).setAttribute('aria-pressed',j===choice))
+ if(source)source.forEach(([,g],i)=>ramp(g,i===picked()?1:0))
+}
+Array.from('ABX').forEach((letter,j)=>$(letter).onclick=()=>select(j))
+$('again').onclick=()=>{secret=null;select(2)}
+;['A','B'].forEach((letter,k)=>{
+ $('guess'+letter).onclick=()=>{
+  $('answer').textContent=(secret===k?'Richtig. ':'Auflösung · ')+'X = '+'AB'[secret]
+  $('guessA').disabled=$('guessB').disabled=true
+ }
+ $('wav'+letter).onclick=()=>{
+  const data=new ArrayBuffer(44+2*N),dv=new DataView(data)
+  const name=(n,s)=>Array.from(s).forEach((c,j)=>dv.setUint8(n+j,c.charCodeAt(0)))
+  name(0,'RIFF');name(8,'WAVEfmt ');name(36,'data')
+  for(const [n,v] of [[4,36+N*2],[16,16],[24,rate],[28,2*rate],[40,2*N]])dv.setUint32(n,v,true)
+  for(const [n,v] of [[20,1],[22,1],[32,2],[34,16]])dv.setUint16(n,v,true)
+  pair[k].forEach((x,i)=>dv.setInt16(44+2*i,Math.round(32767*x),true))
+  const a=document.createElement('a');a.download='Hertz-'+$('preset').selectedIndex+'-'+letter+'.wav'
+  a.href=URL.createObjectURL(new Blob([data],{type:'audio/wav'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+ }
+})
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey||e.repeat||e.target.tagName==='SELECT')return
+ if(e.code==='Space'){e.preventDefault();toggle()}
+ if('ABX'.includes(e.key.toUpperCase())&&e.key.length===1)select('ABX'.indexOf(e.key.toUpperCase()))
+})
+const size=8192,re=new Float64Array(size),im=new Float64Array(size)
+const hann=Array.from(re,(_,i)=>.5-.5*Math.cos(2*Math.PI*i/size))
+function fft(tone,start){
+ im.fill(0)
+ for(let i=0,j=0;i<size;i++){
+  re[j]=tone[start+i]*hann[i]
+  let bit=size>>1
+  while(j&bit){j^=bit;bit>>=1}j|=bit
+ }
+ for(let step=2;step<=size;step*=2){
+  const half=step/2
+  for(let j=0;j<half;j++){
+   const angle=-2*Math.PI*j/step,c=Math.cos(angle),s=Math.sin(angle)
+   for(let i=j;i<size;i+=step){
+    const k=i+half,r=re[k]*c-im[k]*s,v=im[k]*c+re[k]*s
+    re[k]=re[i]-r;im[k]=im[i]-v;re[i]+=r;im[i]+=v
+   }
+  }
+ }
+ for(let j=0;j<size/2;j++)re[j]=20*Math.log10(Math.max(1e-8,4*Math.hypot(re[j],im[j])/size))
+}
+function frame(id,xticks,yticks){
+ const canvas=$(id),dpr=window.devicePixelRatio||1
+ const w=canvas.clientWidth-48,h=canvas.clientHeight-32
+ if(canvas.width!==Math.round((w+48)*dpr)||canvas.height!==Math.round((h+32)*dpr)){
+  canvas.width=Math.round((w+48)*dpr);canvas.height=Math.round((h+32)*dpr)
+ }
+ const c=canvas.getContext('2d')
+ c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w+48,h+32);c.translate(30,9)
+ c.fillStyle='#b9b6ad';c.font='11px Consolas, monospace';c.strokeStyle='#30332e';c.lineWidth=1;c.beginPath()
+ c.textAlign='center'
+ xticks.forEach(([v,label])=>{c.moveTo(v*w,0);c.lineTo(v*w,h);c.fillText(label,v*w,h+16)})
+ c.textAlign='right'
+ yticks.forEach((v,i)=>{const y=i*h/(yticks.length-1);c.moveTo(0,y);c.lineTo(w,y);c.fillText(v,-5,y+4)})
+ c.stroke()
+ return {c,w,h}
+}
+function plot(pos){
+ if(!pair)return
+ const span=Math.round(Math.max(360,Math.min(4000,rate*3/vals[1])))
+ $('time').textContent=(span/48).toFixed(1)+' ms'
+ const osc=frame('scope',Array.from({length:5},(_,i)=>[i/4,(span*i/192).toFixed(1)]),['1','.5','0','−.5','−1'])
+ const log=x=>Math.log10(x/20)/3
+ const spec=frame('spectrum',($('spectrum').clientWidth<480?[20,100,1000,10000,20000]:[20,50,100,200,500,1000,2000,5000,10000,20000]).map(f=>[log(f),f<1000?f:f/1000+'k']),['0','−20','−40','−60','−80','−100'])
+ pair.forEach((tone,k)=>{
+  for(const {c,w,h} of [osc,spec]){
+   c.strokeStyle=k?'#a0d4ff':'#ffd18b';c.lineWidth=1.35;c.globalAlpha=.92;c.beginPath()
+   if(c===osc.c){
+    for(let i=0;i<span;i++)c.lineTo(i*w/span,(1-tone[pos+i])*h*.5)
+   }else{
+    fft(tone,Math.min(pos,N-size))
+    for(let i=4;i<=3413;i++)c.lineTo(log(i*rate/size)*w,Math.min(1,Math.max(0,-re[i]/100))*h)
+   }
+   c.stroke()
+  }
+ })
+}
+let last=0
+function animate(now){
+ if(playing&&now-last>50){
+  last=now;plot(Math.min(N-4000,Math.floor(Math.max(0,ctx.currentTime-started)*rate)%period))
+ }
+ requestAnimationFrame(animate)
+}
+window.onresize=()=>plot(0)
+preset();requestAnimationFrame(animate)
+</script></html>
+

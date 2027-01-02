@@ -55,12 +55,21 @@ At full Influence, 0 to 10 V covers the sweep from a zero base. On HERTZ the fou
 remain available, PWM sets pulse width and SUB blends the octave divider into MIX.
 On DOUBLE HERTZ the two shapes feed the cross-modulators. A pitch also controls B until B is patched.
 
-RANGE defaults to FULL on each oscillator. TUNE covers 0.01 Hz to 20 kHz logarithmically.
-HERTZ and A start at 220 Hz and B at 221 Hz. Right-click TUNE to enter a frequency in Hz.
-FINE and V/OCT retain their cent and octave scales. Frequencies are limited below Nyquist.
-RANGE moves one band per volt at full Influence. Apply −1 V from FULL for HIGH.
-LFO, LOW, MID and HIGH retain their centres of 0.22, 13.75, 220 and 3520 Hz and span
-two octaves either side. The scale follows the first channel and uses mHz in LFO.
+OCT defaults to FULL (20 Hz to 20 kHz). HERTZ and A start at 220 Hz and B
+at 221 Hz. Right-click TUNE to enter Hz. OCT steps from −2 to +5, centred on
+220 Hz at 0. TUNE spans one octave either side in these positions. At full
+Influence OCT transposes in whole octaves per volt, retaining the FULL scale
+when selected. FINE covers ±100 cents. V/OCT remains continuous.
+The base frequency is constrained to the audio range. Through-zero modulation
+can still cross zero. All six final outputs on each instrument, including
+SUB and MIX, pass through a permanent fourth-order 20 Hz Butterworth high-pass.
+A 10 Hz fundamental is attenuated by about 24.1 dB. Harmonics remain.
+
+**Lab patch change.** FULL tuning above 20 Hz is retained. Check the pitch
+of older LFO, LOW, MID and HIGH patches before monitoring. Select FULL and
+enter the intended Hz again. For slow control signals patch HUYGENS instead.
+Existing cable IDs are unchanged. Personal patches are not rewritten.
+
 Drag the centre vertically to tune, the ring to set signed Influence. Right-click for numeric entry.
 
 The listening fixture uses [Pulses](https://library.vcvrack.com/Fundamental/Pulses),
@@ -91,3 +100,27 @@ HYBRID let both oscillators load the same core within each voice. A can
 modulate the gain of B without mixing A into B. The stage precedes the
 output matrix and follows the FM feedback taps. HERTZ uses independent
 stages for each waveform before sub mixing.
+
+## HUYGENS and DOUBLE HUYGENS
+
+These instruments output control voltages only. Keep them out of the monitor path.
+RATE spans 0.01–20 Hz (100 seconds to 50 ms). Its tooltip also shows the period.
+RATE CV tracks 1 V/oct. SHAPE moves continuously from sine through triangle and
+saw to pulse. WIDTH sets pulse and gate duty cycle. PHASE applies an output
+offset in degrees. LEVEL scales BI (±5 V) and UNI (0–10 V), leaving gates at
+0/10 V. On HUYGENS, INV inverts BI and 90° advances by a quarter cycle.
+SKEW moves the midpoint of the non-pulse waveforms. EOC emits 10 V for 1 ms
+on wrap or reset.
+
+Patch CLK and send two rising edges to acquire tempo and align phase.
+Select a clock ratio from /16 to x16. The last period is retained until
+another edge or disconnection. Disconnect CLK to return to the free rate.
+RST restarts the internal cycles. Each polyphonic voice tracks its own clock.
+
+On DOUBLE HUYGENS start at 1 and 1.1 Hz. Watch both BI outputs on a scope.
+Raise SYMPATHY to narrow the speed difference and capture the pair. Change
+IN PHASE to ANTI to target half a cycle of separation. Reset starts the
+second cycle half a turn later in ANTI. The light indicates equal speeds
+within 0.001 Hz while coupling is active. Different shapes, phase offsets
+or a small residual phase error can persist when locked. The coupling
+strength depends on the slower oscillator. Widely spaced rates can slip.

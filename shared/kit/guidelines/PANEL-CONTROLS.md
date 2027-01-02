@@ -175,7 +175,14 @@ and CV response stay in physical units. Read the value from the Rack tooltip.
 
 The passive 270-degree dial uses a 74 px design radius. Keep nine evenly spaced pitch
 legends and the two-cycle trace below the centre clear of the pointer. The needle shows
-saved pitch. The scaled legends follow the first channel of the five-stop range control. FULL uses a logarithmic 0.01 Hz to 20 kHz scale.
+saved pitch. The scaled legends follow the first channel of the octave selector.
+HERTZ uses amber for audio, with eight octave centres and FULL (20 Hz to 20 kHz).
+HUYGENS uses the same dial and light layer in ice blue for 0.01–20 Hz CV.
+Show SYNC on clock acquisition, retain the saved free-rate pointer and show
+the actual output trace. The shared stepped encoder selects clock ratios
+and coupling polarity. Print the current value below it in both themes.
+Expose period in the free-rate tooltip. Label bipolar and unipolar outputs
+BI and UNI independently of colour.
 Use SteppedBaseCenterKnob with the standard Influence ring for discrete controls. Vertical
 drags change the selected band, Shift reduces speed, and the tooltip names the saved band.
 Draw the horizontal logo once as vector artwork outside the panel framebuffer.

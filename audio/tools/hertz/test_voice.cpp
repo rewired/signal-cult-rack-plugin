@@ -1,10 +1,106 @@
-#include "../../src/hertz/voice.hpp"
+#include "../../src/hertz/motion.hpp"
 #include <cassert>
 #include <cstdio>
 
-int main() {
+static void checkMotion() {
     using namespace hertz;
-    assert(rangeIndex(3, 1) == fullRange && rangeIndex(fullRange, -1) == 3);
+    assert(motionRate(0) == .01 && std::abs(motionRate(1)-20) < 1e-10);
+    Pendulum<true> pair;
+    MotionControls c;
+    float out[6]{};
+    const double dt = 1./48000;
+    auto run = [&] {
+        for (int i=0; i<96000; ++i) {
+            pair.process(c,dt,out);
+            for (int j=0; j<6; ++j)
+                assert(std::isfinite(out[j]) && out[j] >= (j<2 ? -5.001 : 0.) && out[j]<=10.001);
+        }
+    };
+    run();
+    assert(std::abs(wrap(pair.phase[1]-pair.phase[0])-.2)<1e-6);
+    c.sympathy = 1;
+    run();
+    assert(pair.lock>.99 && std::abs(wrap(pair.phase[1]-pair.phase[0])-.0125)<1e-5);
+    c.anti = true;
+    run();
+    assert(pair.lock>.99 && std::abs(wrap(pair.phase[1]-pair.phase[0])-.5125)<1e-5);
+    c.reset = true;
+    pair.process(c,dt,out);
+    assert(pair.phase[0]==0 && pair.phase[1]==.5);
+    c.reset = false;
+    c.hz[1] = 1;
+    c.anti = false;
+    run();
+    assert(std::abs(out[0]-out[1])<.001);
+    c.anti = true;
+    run();
+    assert(std::abs(out[0]+out[1])<.001);
+    Pendulum<false> single;
+    c.hz[0] = .01;
+    for (int i=0; i<2500; ++i)
+        single.process(c,.01,out);
+    assert(std::abs(out[0]-5)<.0001 && std::abs(out[1]-10)<.0001 && out[2]==-out[0]);
+    ClockPeriod clk;
+    for (int i=0; i<=24000; ++i)
+        clk.process(dt,true,i%24000==0);
+    assert(std::abs(clk.period-.5)<1e-9);
+    clk.process(dt,false,false);
+    assert(clk.period==0);
+}
+
+static void checkSubsonic(int rate) {
+    using namespace hertz;
+    Subsonic hp;
+    float out[6]{};
+    double energy[6]{};
+    const int hz[] = {0, 5, 10, 20, 40, 1000};
+    for (int i=-rate; i<rate; ++i) {
+        for (int j=0; j<6; ++j)
+            out[j] = float(std::cos(tau*hz[j]*i/rate));
+        hp.process(out,1./rate);
+        if (i>=0)
+            for (int j=0; j<6; ++j)
+                energy[j] += out[j]*out[j];
+    }
+    assert(energy[0]<1e-10);
+    for (int j=1; j<6; ++j) {
+        double expected = 1./(1.+std::pow(20./hz[j],8));
+        assert(std::abs(energy[j]*2/rate-expected)<.00001);
+    }
+    // Measure the divider fundamental independently on SUB and MIX.
+    Voice<false> voice{};
+    Controls c;
+    c.frequency[0] = 20;
+    c.sub = 1;
+    Filter filter;
+    double re[2]{}, im[2]{};
+    for (int i=-rate; i<rate; ++i) {
+        voice.process(c,1./rate,filter,out);
+        if (i>=0)
+            for (int j=0; j<2; ++j) {
+                re[j]+=out[4+j]*std::cos(tau*10*i/rate);
+                im[j]+=out[4+j]*std::sin(tau*10*i/rate);
+            }
+    }
+    for (int j=0; j<2; ++j) {
+        double amplitude = 2*std::hypot(re[j],im[j])/rate;
+        double db = 20*std::log10(amplitude/(40./tau/(j+1)));
+        std::printf("%d Hz, 10 Hz component at %s: %.3f dB\n",rate,j ? "MIX" : "SUB",db);
+        assert(db < -24 && db > -24.2);
+    }
+}
+
+int main() {
+    checkMotion();
+    for (int rate : {44100,48000,96000})
+        checkSubsonic(rate);
+    using namespace hertz;
+    for (double hz : {20., 55., 220., 221., 440., 20000.}) {
+        float old = float(std::log2(hz / .01) * (48. / 20.931568569324174) - 24.);
+        assert(std::abs(tuneHz(fullRange, dialPosition(old))/hz-1.)<2e-6);
+        assert(std::abs(rawPitch(tunePosition(fullRange,hz))-old)<.00001);
+    }
+    assert(rangeIndex(3, 1) == 4 && rangeIndex(fullRange, -1) == fullRange);
     for (int a = 0; a <= fullRange; ++a)
         for (int b = 0; b <= fullRange; ++b) {
             assert(bandAt(packBands(a, b), 0) == a);
@@ -16,10 +112,10 @@ int main() {
             assert(std::abs(tunePosition(band, hz) - i) < 1e-5);
             assert(std::abs(tuneHz(band, i, 1.) / hz - 2.) < 1e-6);
             if (band != fullRange)
-                assert(std::abs(hz / centers[band] - std::exp2(i / 12.)) < 1e-6);
+                assert(std::abs(hz / centers[band] - std::exp2(i / 24.)) < 1e-6);
         }
     }
-    assert(std::abs(tuneHz(fullRange, -24) - .01) < 1e-9);
+    assert(std::abs(tuneHz(fullRange, -24) - 20.) < 1e-9);
     assert(std::abs(tuneHz(fullRange, 24) - 20000.) < 1e-6);
     for (int rate : {44100, 48000, 96000})
         assert(std::abs(limitedHz(fullRange, tuneHz(fullRange, 24), rate) - 20000.) < 1e-6);

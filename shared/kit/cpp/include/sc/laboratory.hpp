@@ -112,7 +112,7 @@ inline void ticks(NVGcontext *vg, float x, float y, float radius, int steps, NVG
         line(vg, x + radius * cs, y + radius * sn, x + r * cs, y + r * sn, .72f, c);
     }
 }
-inline void dial(NVGcontext *vg, float x, float y, float radius, const char *const *hz, bool illuminated = false) {
+inline void dial(NVGcontext *vg, float x, float y, float radius, const char *const *hz, bool illuminated = false, bool ice = false) {
     nvgSave(vg);
     nvgTranslate(vg, x, y);
     nvgScale(vg, radius / 74, radius / 74);
@@ -130,24 +130,25 @@ inline void dial(NVGcontext *vg, float x, float y, float radius, const char *con
     }
     nvgBeginPath(vg);
     nvgArc(vg, 0, 0, 49, cvKnobAngle(0) - .025f, cvKnobAngle(1) + .025f, NVG_CW);
-    nvgStrokePaint(vg, nvgRadialGradient(vg, 0, 0, 34, 65, rgbHex(0xffedb5), rgbHex(0xe5953e)));
+    nvgStrokePaint(vg, nvgRadialGradient(vg, 0, 0, 34, 65, rgbHex(ice ? 0xe9fcff : 0xffedb5), rgbHex(ice ? 0x66bfee : 0xe5953e)));
     nvgStrokeWidth(vg, 30);
     nvgStroke(vg);
 
     for (int j = 0; j <= 96; ++j) {
         float a = cvKnobAngle(j / 96.f), c = std::cos(a), s = std::sin(a);
         float r = j % 12 ? (j % 3 ? 60 : 57) : 54;
-        line(vg, r * c, r * s, 63 * c, 63 * s, j % 12 ? .55f : 1.f, rgbHex(0x532c12));
+        line(vg, r * c, r * s, 63 * c, 63 * s, j % 12 ? .55f : 1.f, rgbHex(ice ? 0x143755 : 0x532c12));
         if (j % 12 == 0) {
             // Inset the end legends so all three digits stay on the illuminated arc.
             float angle = a + (j == 0 ? .17f : j == 96 ? -.17f : 0.f);
             label(vg, 45 * std::cos(angle), 45 * std::sin(angle), hz[j / 12],
-                  std::string(hz[j / 12]).size() > 3 ? 6.2f : 7.5f, rgbHex(0x382012), 0);
+                  std::string(hz[j / 12]).size() > 3 ? 6.2f : 7.5f, rgbHex(ice ? 0x132d47 : 0x382012), 0);
         }
     }
     nvgRestore(vg);
 }
 struct Needle : rack::widget::TransparentWidget {
+    bool ice = false;
     std::function<float()> read;
     std::function<const char *const *()> legends;
     std::shared_ptr<rack::window::Font> font;
@@ -158,7 +159,7 @@ struct Needle : rack::widget::TransparentWidget {
         const float r = box.size.x / 2;
         nvgSave(args.vg);
         nvgFontFaceId(args.vg, (font ? font : APP->window->uiFont)->handle);
-        dial(args.vg, r, r, r, legends(), true);
+        dial(args.vg, r, r, r, legends(), true, ice);
         draw(args);
         nvgRestore(args.vg);
     }

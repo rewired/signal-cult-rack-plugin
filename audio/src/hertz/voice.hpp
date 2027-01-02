@@ -26,29 +26,69 @@ struct Filter {
             t /= sum;
     }
 };
-constexpr float centers[] = {.22f, 13.75f, 220.f, 3520.f};
-// Preserve the four original range IDs and the saved -24..24 tune coordinate.
-constexpr int fullRange = 4;
-constexpr double fullOctaves = 20.931568569324174; // log2(20000 / 0.01)
+constexpr double centers[] = {55, 110, 220, 440, 880, 1760, 3520, 7040};
+constexpr int fullRange = 8;
+constexpr double fullOctaves = 9.965784284662087; // log2(20000 / 20)
+// Keep existing FULL pitch values and selector position 4. Trim the low end
+// of the original logarithmic coordinate instead of reinterpreting saved Hz.
+constexpr double pitchSpan = 48. * fullOctaves / 20.931568569324174;
+constexpr float pitchMin = float(24. - pitchSpan);
+constexpr int selectorOffset = 4;
+inline float dialPosition(float raw) { return float((raw - pitchMin) * (48. / pitchSpan) - 24.); }
+inline float rawPitch(float dial) { return float(pitchMin + (dial + 24.) * (pitchSpan / 48.)); }
 inline int rangeIndex(float base, float volts) {
-    return std::clamp(int(std::round(base + volts)), 0, fullRange);
+    // Voltage transposes by octaves, never changes the scale to FULL.
+    return base >= fullRange - .5f ? fullRange :
+           std::clamp(int(std::round(base + volts)), 0, fullRange - 1);
 }
 inline double tuneHz(int band, double tune, double octaves = 0.) {
     if (band == fullRange)
-        return .01 * std::exp2((tune + 24.) * (fullOctaves / 48.) + octaves);
-    return centers[band] * std::exp2(tune / 12. + octaves);
+        return 20. * std::exp2((tune + 24.) * (fullOctaves / 48.) + octaves);
+    return centers[band] * std::exp2(tune / 24. + octaves);
 }
 inline float tunePosition(int band, double hz) {
-    return float(band == fullRange ? std::log2(hz / .01) * (48. / fullOctaves) - 24.
-                                   : 12. * std::log2(hz / centers[band]));
+    return float(band == fullRange ? std::log2(hz / 20.) * (48. / fullOctaves) - 24.
+                                   : 24. * std::log2(hz / centers[band]));
 }
-inline double limitedHz(int band, double hz, double rate) {
-    // At 44.1 kHz 20 kHz lies above the original 0.43 * rate ceiling.
-    const double limit = band == fullRange ? std::min(.49 * rate, std::max(20000., .43 * rate)) : .43 * rate;
-    return std::clamp(hz, .0001, limit);
+inline double limitedHz(int, double hz, double rate) {
+    return std::clamp(hz, 20., std::min(.49 * rate, 20000.));
 }
-constexpr uint32_t packBands(int a, int b) { return a | (b << 3); }
-constexpr int bandAt(uint32_t bands, int lane) { return (bands >> (3 * lane)) & 7; }
+constexpr uint32_t packBands(int a, int b) { return a | (b << 4); }
+constexpr int bandAt(uint32_t bands, int lane) { return (bands >> (4 * lane)) & 15; }
+
+// Fourth-order Butterworth, bilinear transform with a prewarped 20 Hz corner.
+struct Subsonic {
+    struct Section {
+        double g, a, b;
+        void configure(double k, double damping) {
+            g = 1. / (1. + damping * k + k * k);
+            a = 2. * (k * k - 1.) * g;
+            b = (1. - damping * k + k * k) * g;
+        }
+    } coeff[2]{};
+    double state[6][2][2]{};
+    double previousDt = 0;
+    void process(float *out, double dt) {
+        if (previousDt != dt) {
+            previousDt = dt;
+            double k = std::tan(tau * 10. * dt);
+            coeff[0].configure(k, 1.847759065);
+            coeff[1].configure(k, .765366865);
+        }
+        for (int i = 0; i < 6; ++i) {
+            double x = out[i];
+            for (int j = 0; j < 2; ++j) {
+                auto &s = state[i][j];
+                const auto &c = coeff[j];
+                double y = c.g * x + s[0];
+                s[0] = s[1] - 2. * c.g * x - c.a * y;
+                s[1] = c.g * x - c.b * y;
+                x = y;
+            }
+            out[i] = float(x);
+        }
+    }
+};
 struct Controls {
     double frequency[2] = {220, 221};
     float fm[2] = {};
@@ -63,7 +103,8 @@ template <bool Dual> struct Voice {
     Hertz osc[2];
     OutputBank<lanes> output;
     Decimator filter[lanes];
-    float stages[5]{}, dc[lanes]{}, last[2]{};
+    Subsonic subsonic;
+    float stages[5]{}, last[2]{};
     double lfo = 0, slow = 0;
     bool low = false;
     float lock = 0;
@@ -132,10 +173,7 @@ template <bool Dual> struct Voice {
         previousWave[1] = c.morph[1];
         for (int i = 0; i < lanes; ++i) {
             float v = filter[i].read(kernel.taps);
-            // Reduce the high-pass corner for slow oscillators, including the sub-octave.
-            double hz = c.frequency[Dual ? i : 0] * (!Dual && i == 4 ? .5 : 1.);
-            dc[i] += float(std::min(25., hz * .15) * dt) * (v - dc[i]);
-            out[i] = 5 * (v - dc[i]);
+            out[i] = 5 * v;
         }
         if constexpr (Dual) {
             float d = out[0], e = out[1];
@@ -149,6 +187,7 @@ template <bool Dual> struct Voice {
         } else {
             out[5] = (out[5] + c.sub * out[4]) / (1 + c.sub);
         }
+        subsonic.process(out, dt);
     }
 };
 } // namespace hertz

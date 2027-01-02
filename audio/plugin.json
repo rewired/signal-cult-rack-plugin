@@ -353,6 +353,26 @@
         "Polyphonic"
       ],
       "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Huygens",
+      "name": "HUYGENS",
+      "description": "Clockable CV oscillator with continuous shape, skew, bipolar and unipolar outputs",
+      "tags": [
+        "LFO",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "DoubleHuygens",
+      "name": "DOUBLE HUYGENS",
+      "description": "Coupled CV oscillators with Sympathy, phase target and independent clock ratios",
+      "tags": [
+        "LFO",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
     }
   ],
   "pluginUrl": "https://github.com/rewired/signal-cult-rack/tree/main/audio",

@@ -1366,6 +1366,7 @@ struct MonitorPanel : Panel, VideoConsumer {
 #include "vector_extended.hpp"
 #include "scenes_panel.hpp"
 #include "analog_scope.hpp"
+#include "lissajous.hpp"
 #include "ascend.hpp"
 
 #ifdef SC_COMBINED
@@ -1462,6 +1463,7 @@ void registerVideo(rack::Plugin* plugin) {
 	plugin->addModel(createPortModel<DistanceField, VideoGeneratorPanel<DistanceField>>("DistanceField"));
 	plugin->addModel(createPortModel<SdfBoolean, VideoGeneratorPanel<SdfBoolean>>("SdfBoolean"));
 	plugin->addModel(createPortModel<Noise, VideoGeneratorPanel<Noise>>("Noise"));
+	plugin->addModel(createPortModel<Lissajous, LissajousPanel>("Lissajous"));
 	plugin->addModel(createPortModel<AnalogScope, AnalogScopePanel>("AS-01"));
 	plugin->addModel(createPortModel<VectorScope, VectorScopePanel>("VectorScope"));
 	plugin->addModel(createPortModel<InterferenceField, VideoGeneratorPanel<InterferenceField>>("InterferenceField"));

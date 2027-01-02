@@ -685,6 +685,16 @@
         "Blank",
         "Visual"
       ]
+    },
+    {
+      "slug": "Lissajous",
+      "name": "LISSAJOUS",
+      "description": "XY phosphor scope with vector scene, image and mask outputs",
+      "tags": [
+        "Visual",
+        "Utility"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/video/"
     }
   ]
 }

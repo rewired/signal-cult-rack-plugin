@@ -124,3 +124,67 @@ second cycle half a turn later in ANTI. The light indicates equal speeds
 within 0.001 Hz while coupling is active. Different shapes, phase offsets
 or a small residual phase error can persist when locked. The coupling
 strength depends on the slower oscillator. Widely spaced rates can slip.
+
+## Additional laboratory instruments
+
+All four use the same three pairs of inputs on the left. The first audio
+or CV voice drives each display. FESSENDEN, HELMHOLTZ and BROWN process
+up to sixteen independent channels. LISSAJOUS uses the first channel.
+The two audio instruments use the permanent 20 Hz high-pass after the
+output matrix. Their optional circuit models are off by default, stored
+per module and crossfaded over 5 ms. BROWN and LISSAJOUS carry DC.
+
+### FESSENDEN
+
+Patch a sine into IN L. IN R follows L when unpatched. RANGE sets the
+maximum shift from 1 to 10000 Hz. SHIFT sweeps the signed fraction of
+that range. Add FINE (±1 Hz) and FM (100 Hz/V). UP and DOWN are the
+opposite frequency translations of the mono sum. RING uses the carrier
+directly. A 440 Hz tone at +25 Hz produces 465 and 415 Hz respectively.
+BALANCE selects between the two sidebands for the feedback path. SEND
+carries their soft-limited mono blend. RETURN replaces the internal
+feedback source. PHASE offsets the stereo carriers, WIDTH blends the
+wet channels towards mono and MIX sets the dry/wet blend for L/R.
+
+Enable **Diode feedback (WDF + ADAA)** in the context menu and raise
+FEEDBACK from zero to compare the nonlinear feedback path. UP and DOWN
+use quadrature allpass cascades. The wet signal is phase shifted even
+when translation is zero.
+
+### HELMHOLTZ
+
+Trigger STRIKE for a short excitation or feed audio into IN. ROOT tracks
+V/OCT. SPREAD raises each mode number to the selected exponent, with
+1 giving the harmonic series. EXCITE controls drive. DECAY is the time
+for the fundamental to fall by 60 dB when uncoupled. DAMP shortens higher
+modes. COUPLE transfers energy between neighbours by pair rotations.
+Listen to ODD/EVEN or LOW/HIGH in isolation. WIDTH separates alternating
+modes in L/R and MIX adds the dry input. The eight bars show pickup energy.
+Enable **Magnetic output transformer** to drive a shared magnetic core
+from all eight pickups of each voice. It affects wet outputs only.
+
+### BROWN
+
+A and B are bounded random walks. With no clock RATE A/B set steps per
+second. Two rising CLOCK edges establish the external tempo, after which
+the rate values act as steps per clock period. Unpatch to return to free
+running. SKEW biases each walk, SLEW smooths the steps and LINK attracts B
+towards A or its inverse at B updates. Try equal rates and LINK at −100%.
+RESET recentres the walks and clears the held value. DRIFT sets the level
+of a slow mean-reverting process. NOISE controls white noise. SAMPLE
+captures that noise into HOLD, with A steps as the unpatched trigger.
+SUM combines the two walks and drift. Use these ±5 V outputs for CV.
+
+### LISSAJOUS
+
+Patch two sine waves in a 2:3 ratio into X and Y. Z controls intensity
+from 0 to 10 V. SYNC clears history on rising edges and repeats the gate
+at the output. GAIN X/Y, ROTATE, radial BEND and ZOOM transform the
+coordinates before the X/Y outputs. TRAIL sets the time window, capped
+at 32768 samples. FOCUS sets stroke width and BEAM controls brightness.
+The display and vector representation sample at most 1024 points.
+Connect VEC to Vector Render, IMAGE to Monitor or MASK to a mask input.
+The same timed scene drives all three graph outputs.
+
+Compile `audio/tests/quartet.cpp` as C++17 with assertions enabled to
+check sidebands, modal decay, analogue options and linked random walks.

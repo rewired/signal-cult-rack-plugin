@@ -204,3 +204,19 @@ DRIVE starts at 50%. Drag the center for the base and the ring for signed
 Influence. At +100% Influence, 1 V adds ten percentage points. Clamp the
 result to 0–100%. Show the accent arc and live dot with CV connected.
 The saved setting is retained in DIRECT, where it has no audible effect.
+
+### Laboratory instruments with six inputs
+
+FESSENDEN, HELMHOLTZ, BROWN and LISSAJOUS share the 24 HP laboratory
+instrument layout in lab_instrument.hpp. Place three two-jack input cards
+at x = 23 and 55 px, with row centres at y = 94, 190 and 286 px. Keep the
+six outputs at x = 333.5 px, starting at y = 79 px with a 48 px pitch.
+Use the contrasting output card and native video ports for graph signals.
+
+The passive display occupies 226 × 148 px above two rows of four controls.
+Use 38 px encoders. Drag the centre vertically to change the value and the
+ring independently to change signed Influence. Keep the neutral ring with
+no cable, then show the modulation span and live dot when patched. Keep
+units in the tooltip and identify signal type by text independently of colour.
+Render the readout in the light layer and keep the same hit regions across
+both panel themes.

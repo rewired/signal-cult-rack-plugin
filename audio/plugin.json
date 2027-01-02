@@ -373,6 +373,39 @@
         "Polyphonic"
       ],
       "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Fessenden",
+      "name": "FESSENDEN",
+      "description": "Stereo frequency shifter with quadrature sidebands, ring modulation and a feedback loop",
+      "tags": [
+        "Effect",
+        "Ring modulator",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Helmholtz",
+      "name": "HELMHOLTZ",
+      "description": "Eight coupled resonators with strike excitation, damping and stereo grouping",
+      "tags": [
+        "Filter",
+        "Physical modeling",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
+    },
+    {
+      "slug": "Brown",
+      "name": "BROWN",
+      "description": "Linked random walks, drift, noise and sample and hold",
+      "tags": [
+        "Random",
+        "Sample and hold",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://docs.signal-cult.works/audio/"
     }
   ],
   "pluginUrl": "https://github.com/rewired/signal-cult-rack/tree/main/audio",

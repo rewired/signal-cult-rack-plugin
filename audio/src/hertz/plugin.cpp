@@ -715,8 +715,8 @@ template <bool D, bool L = false> struct Panel : PanelBase {
 };
 } // namespace hertz
 void registerHertz(rack::Plugin *p) {
-    p->addModel(rack::createModel<hertz::Oscillator<false>, hertz::Panel<false>>("Hertz"));
-    p->addModel(rack::createModel<hertz::Oscillator<true>, hertz::Panel<true>>("DoubleHertz"));
-    p->addModel(rack::createModel<hertz::Motion<false>, hertz::Panel<false,true>>("Huygens"));
-    p->addModel(rack::createModel<hertz::Motion<true>, hertz::Panel<true,true>>("DoubleHuygens"));
+    p->addModel(rack::createModel<hertz::Oscillator<false>, hertz::Panel<false>>("LabHertz"));
+    p->addModel(rack::createModel<hertz::Oscillator<true>, hertz::Panel<true>>("LabDoubleHertz"));
+    p->addModel(rack::createModel<hertz::Motion<false>, hertz::Panel<false,true>>("LabHuygens"));
+    p->addModel(rack::createModel<hertz::Motion<true>, hertz::Panel<true,true>>("LabDoubleHuygens"));
 }

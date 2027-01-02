@@ -75,8 +75,8 @@ if modules_mode:
                   tileNames=['RUN','RST']+['No name']*6+['PLAY']+['No name']*7,
                   maps=maps,radioLits=[0]*8,tileOrders=[8,0,1]+[-1]*13,
                   tileSettings=[6]*8+[0]*8))
-    add(6,'SignalCult','Hertz',22,24,'Left / mix')
-    add(7,'SignalCult','DoubleHertz',46,24,'Right / beating')
+    add(6,'SignalCult','LabHertz',22,24,'Left / mix')
+    add(7,'SignalCult','LabDoubleHertz',46,24,'Right / beating')
     add(8,'Fundamental','Scope',70,13,'Left + right',params={1:5,3:-5,4:6.25})
     add(9,'Fundamental','VCA',83,5,'L / R gate',params={0:1,1:1})
     audio=add(10,'Core','AudioInterface2',88,5,'L + R',dict(dcFilter=True),{0:.32})
@@ -87,8 +87,8 @@ if modules_mode:
         wire(9,i,8,i)
         wire(9,i,10,i)
     patch=dict(version='2.6.6',zoom=.60,gridOffset=[-2.5,-.22],modules=modules,cables=cables)
-    neutral='Oscillators-Neutral.vcv'
-    name='Hertz + Double Hertz.vcv'
+    neutral='Lab-Oscillators-Neutral.vcv'
+    name='Lab Hertz + Double Hertz.vcv'
 else:
     add(3,'Stoermelder-P1','Goto',7,3,data=dict(panelTheme=-1,ignoreZoom=False,smoothTransition=True,
         triggerMode=0,centerModule=1,jumpPoints=[dict(moduleIds=[5] if i==0 else [],zoom=-.67) for i in range(10)]))

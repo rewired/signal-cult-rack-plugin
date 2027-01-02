@@ -37,19 +37,27 @@ struct LaboratoryBrand : PanelBrand {
         auto load = [&](const char *path) {
             return rack::asset::plugin(p, std::string("res/brand/") + path);
         };
-        light = rack::window::Svg::load(load("lab-light.svg"));
-        dark = rack::window::Svg::load(load("lab-dark.svg"));
         nameFont = APP->window->loadFont(load("RobotoCondensed-300.ttf"));
         unitFont = APP->window->loadFont(load("RobotoCondensed-100.ttf"));
         face = APP->window->loadFont(brandTitleFontPath(p));
     }
+    void drawSeriesMark(NVGcontext *vg, bool inverse) {
+        const auto &signet = inverse ? dark : light;
+        if (signet)
+            drawSignet(vg, *signet, {18, 21}, 34);
+        nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+        nvgFontFaceId(vg, (face ? face : APP->window->uiFont)->handle);
+        nvgFontSize(vg, 14.f);
+        nvgTextLetterSpacing(vg, .25f);
+        nvgFillColor(vg, rgbHex(inverse ? 0xf4f3ef : 0x141414));
+        float end = nvgText(vg, 47, 26, "lab", nullptr);
+        nvgFillColor(vg, inverse ? kSignalCultRed.bright : kSignalCultRed.onLight);
+        nvgText(vg, end + 4, 26, "series", nullptr);
+    }
     void draw(const DrawArgs &args) override {
         auto vg = args.vg;
-        const bool night = rack::settings::preferDarkPanels;
-        auto &logo = night ? dark : light;
         nvgSave(vg);
-        if (logo)
-            drawSignet(vg, *logo, {18, 21}, 34);
+        drawSeriesMark(vg, rack::settings::preferDarkPanels);
         nvgFillColor(vg, panelGray(20, 244));
         nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
         nvgFontFaceId(vg, (nameFont ? nameFont : APP->window->uiFont)->handle);
@@ -81,7 +89,7 @@ struct LaboratoryBrand : PanelBrand {
             nvgFill(vg);
         }
         nvgGlobalAlpha(vg, .62f * dim * dim);
-        drawSignet(vg, *dark, {18, 21}, 34);
+        drawSeriesMark(vg, true);
         nvgRestore(vg);
     }
 };

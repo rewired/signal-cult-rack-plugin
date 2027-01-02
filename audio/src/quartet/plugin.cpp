@@ -204,7 +204,7 @@ template<class S> struct Face : PanelBase {
 } // namespace quartet
 void registerQuartetAudio(rack::Plugin *plugin) {
     using namespace quartet;
-    plugin->addModel(rack::createModel<quartet::Engine<Fess>,quartet::Face<Fess>>("Fessenden"));
-    plugin->addModel(rack::createModel<quartet::Engine<Helm>,quartet::Face<Helm>>("Helmholtz"));
-    plugin->addModel(rack::createModel<quartet::Engine<Random>,quartet::Face<Random>>("Brown"));
+    plugin->addModel(rack::createModel<quartet::Engine<Fess>,quartet::Face<Fess>>("LabFessenden"));
+    plugin->addModel(rack::createModel<quartet::Engine<Helm>,quartet::Face<Helm>>("LabHelmholtz"));
+    plugin->addModel(rack::createModel<quartet::Engine<Random>,quartet::Face<Random>>("LabBrown"));
 }

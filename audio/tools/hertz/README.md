@@ -45,8 +45,9 @@ Keep this development build local. See the [project license](../../../LICENSE).
 ## Standalone Rack modules
 
 Build the combined plugin and run `python audio/tools/hertz/rack_profile.py --modules` at the repository root.
+The new fixture uses `LabHertz` and `LabDoubleHertz` and leaves previous patch files intact.
 Use `Oscillators-Rack.cmd` to open the private stereo fixture. The device-neutral copy lives in
-`build/Hertz-Rack/Oscillators-Neutral.vcv`. Shift+1 goes to RUN and RST, Shift+6 frames the instruments.
+`build/Hertz-Rack/Lab-Oscillators-Neutral.vcv`. Shift+1 goes to RUN and RST, Shift+6 frames the instruments.
 RUN gates HERTZ MIX on the left and DOUBLE HERTZ SUM on the right. RST sends both a sync pulse.
 Keep the volume low. The free-running voices continue while the gates are closed.
 

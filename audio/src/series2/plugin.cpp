@@ -290,9 +290,9 @@ template<class S> struct Panel : PanelBase {
 } // namespace series2
 
 void registerSeriesTwo(rack::Plugin *plugin) {
-    plugin->addModel(rack::createModel<series2::Device<series2::Analyzer>,series2::Panel<series2::Analyzer>>("Fourier"));
-    plugin->addModel(rack::createModel<series2::Device<series2::Recorder>,series2::Panel<series2::Recorder>>("Madsen"));
-    plugin->addModel(rack::createModel<series2::Device<series2::Generator>,series2::Panel<series2::Generator>>("Schmitt"));
-    plugin->addModel(rack::createModel<series2::Device<series2::Magnet>,series2::Panel<series2::Magnet>>("Faraday"));
-    plugin->addModel(rack::createModel<series2::Device<series2::Bridge>,series2::Panel<series2::Bridge>>("Kelvin"));
+    plugin->addModel(rack::createModel<series2::Device<series2::Analyzer>,series2::Panel<series2::Analyzer>>("LabFourier"));
+    plugin->addModel(rack::createModel<series2::Device<series2::Recorder>,series2::Panel<series2::Recorder>>("LabMadsen"));
+    plugin->addModel(rack::createModel<series2::Device<series2::Generator>,series2::Panel<series2::Generator>>("LabSchmitt"));
+    plugin->addModel(rack::createModel<series2::Device<series2::Magnet>,series2::Panel<series2::Magnet>>("LabFaraday"));
+    plugin->addModel(rack::createModel<series2::Device<series2::Bridge>,series2::Panel<series2::Bridge>>("LabKelvin"));
 }

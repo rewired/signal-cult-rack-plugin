@@ -226,3 +226,7 @@ both panel themes.
 Use four pairs at x 23 and 55, y 87 + 74 × row (Rack pixels). Six outputs stay at x 333.5, y 79 + 48 × row. The 226 × 148 readout at (78,52) is passive. Use the shared meter and tube digits for backlit readings. Always pair status colours with labels, needle position or trace geometry. Preserve legibility in both themes and use Rack's light layer for emissive content.
 
 Use 38 px encoders at x 102 + 59 × column, y 239 and 310. Continuous CV controls use the shared centre and Influence drags with a neutral unpatched ring, signed span and live position when patched. Named choices snap to one value per detent and expose the selection via the native parameter tooltip. Retain the same centres and hit areas in both themes.
+
+### Lab Series identity
+
+All fourteen instruments use the 24 HP standard face and rails in both themes. Keep the Audio Hertz face assets identical to the Video Panel360 assets. Use LaboratoryBrand for the original signet followed by lowercase lab series in Oxanium SemiBold, with the second word in the signet's theme-specific red. Use the inverse mark for dim illumination. Keep the instrument and technical suffix on the same baseline in Roboto Condensed 300 and 100. Do not add a series number.
